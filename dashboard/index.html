@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar — pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#board-wrap">Skip to the board</a>
+<header class="top">
+  <div class="brand">
+    <span class="radar-dot" aria-hidden="true"></span>
+    <div>
+      <p class="brand-name">TOKEN RADAR</p>
+      <p class="brand-sub">Pre-token protocols, ranked by implied value</p>
+    </div>
+  </div>
+  <dl class="top-meta">
+    <div><dt>Snapshot</dt><dd id="meta-date">—</dd></div>
+    <div><dt>Source</dt><dd>DefiLlama protocol index</dd></div>
+    <div><dt>Model</dt><dd id="meta-model">—</dd></div>
+    <div><dt>Coverage</dt><dd id="meta-cover">—</dd></div>
+  </dl>
+</header>
+<main class="shell">
+  <section class="lede" aria-labelledby="lede-title">
+    <div>
+      <h1 id="lede-title">What would a token be worth if the record stayed as it is?</h1>
+      <p>Every protocol below records no token. The board ranks them by an implied value built only from
+      the snapshot&rsquo;s own figures — TVL, seven-day growth, and how long the protocol has run with no
+      token on record. It does not predict whether or when a token is issued. An implied value is an estimate,
+      never a price.</p>
+    </div>
+    <dl class="stats" aria-label="Board totals">
+      <div class="stat"><dt>Total implied value</dt><dd class="num" id="stat-total">—</dd></div>
+      <div class="stat"><dt>Median implied value</dt><dd class="num" id="stat-median">—</dd></div>
+      <div class="stat"><dt>Largest category</dt><dd class="num" id="stat-cat">—</dd></div>
+      <div class="stat"><dt>Live-token market cap</dt><dd class="num" id="stat-live">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="controls" aria-label="Board controls">
+    <div class="field">
+      <label for="q">Search</label>
+      <input type="search" id="q" placeholder="Name, slug, category or chain" autocomplete="off" aria-label="Search by name, slug, category or chain">
+    </div>
+    <div class="field">
+      <label for="category">Category</label>
+      <select id="category" aria-label="Filter by category"></select>
+    </div>
+    <div class="field">
+      <label for="chain">Chain</label>
+      <select id="chain" aria-label="Filter by chain"></select>
+    </div>
+    <div class="field">
+      <label for="min-tvl">Min TVL</label>
+      <select id="min-tvl" aria-label="Filter by minimum TVL">
+        <option value="0">Any TVL</option>
+        <option value="50000000">$50M and up</option>
+        <option value="100000000">$100M and up</option>
+        <option value="250000000">$250M and up</option>
+        <option value="500000000">$500M and up</option>
+        <option value="1000000000">$1B and up</option>
+      </select>
+    </div>
+    <div class="field">
+      <span class="field-label" id="tab-label">Token status</span>
+      <div class="tabs" role="group" aria-labelledby="tab-label">
+        <button type="button" id="tab-pre" aria-pressed="true">Pre-token</button>
+        <button type="button" id="tab-live" aria-pressed="false">Live token</button>
+      </div>
+    </div>
+    <p class="count" id="count" aria-live="polite">—</p>
+  </section>
+
+  <div id="board-wrap" tabindex="-1">
+    <section class="panel" id="pre-panel" aria-label="Pre-token board">
+      <div class="table-wrap">
+        <table id="board-table">
+          <caption>Pre-token protocols, strongest implied value first. Open a row for its model arithmetic and farm plan.</caption>
+          <thead><tr>
+            <th scope="col" aria-sort="descending"><button type="button" data-sort="implied">Rank <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="name">Protocol <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="tvl">TVL <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="growth">7d <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="age">Age, no token <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="implied">Implied value <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col">Token</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="live-panel" hidden aria-label="Live-token protocols">
+      <p class="live-note">These protocols already trade — the market cap below is the market&rsquo;s own
+      value, not a model. They are set aside from the pre-token ranking and shown for contrast.</p>
+      <div class="table-wrap">
+        <table id="live-table">
+          <caption>Live-token protocols by market cap. Not ranked by implied value.</caption>
+          <thead><tr>
+            <th scope="col"><button type="button" data-sort="mcap">Live # <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="name">Protocol <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="tvl">TVL <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="growth">7d <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="mcap">Market cap <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col">Token</th>
+          </tr></thead>
+          <tbody id="live-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="empty" id="empty" hidden>
+      <h2>No protocol matches that filter</h2>
+      <p>Clear the search or widen the category, chain or TVL filter to see the board again.</p>
+      <button type="button" class="button" id="clear-filters">Clear filters</button>
+    </div>
+  </div>
+
+  <section class="panel model" aria-labelledby="model-title">
+    <h2 id="model-title">How implied value is computed</h2>
+    <p class="formula" id="formula">—</p>
+    <p>TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first
+    listed — the best record of how long it has run with no token on record; a protocol with no listing
+    date is scored at the model&rsquo;s unknown-age value. The same function scores every row: no protocol
+    name is special-cased and no row is hand-picked. The watchlist is the floor, never the ceiling —
+    the board also carries pre-token protocols below the watchlist floor, found by TVL. What the model
+    does not claim: it does not predict whether or when a token is issued, it is not a price, and
+    &ldquo;records no token&rdquo; means only that the snapshot&rsquo;s record carries none — a protocol may
+    still have a token its record does not carry.</p>
+    <p class="fine">Renders offline from the snapshot data file. No network, no fetch, no outside fonts.</p>
+  </section>
+</main>
+<dialog class="detail" id="detail" aria-labelledby="detail-title"></dialog>
+<noscript><p class="noscript">This board needs JavaScript: it renders from the snapshot data file beside it.</p></noscript>
+<script src="../data.js"></script>
+<script src="farm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
