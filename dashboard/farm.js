@@ -1,9 +1,9 @@
-// The single farm-plan implementation for token-radar-01.
+// The single farm-plan implementation for token-radar-01, radar-3.
 //
 // Shared by the Node program (lib/model.ts imports it as a module) and by the dashboard
 // page (loaded as a plain script before app.js, as window.FARM), so the board and the page can never
 // disagree about a protocol's plan. Every step is derived from the
-// protocol's own record -- its category, its chains, its TVL and its age --
+// protocol's own record -- its name, category, chains, TVL and age --
 // never from a hand-written list of protocol names.
 //
 // Each step is one string in the shape
@@ -11,6 +11,11 @@
 // trimmed to 20..600 characters. The plan says a protocol "records no
 // token", never that it has none, and it never invents a TVL or names a
 // token for the protocol.
+//
+// Against the earlier version the plan is deeper in three places: the
+// weekly-action step varies by category family, the claim step names the
+// protocol's own chain and category, and the capital tiers still follow
+// the protocol's own TVL.
 
 /** Capital for one farm position, from the protocol's own TVL. */
 function capitalFor(tvlUsd) {
@@ -100,6 +105,56 @@ function actionFor(category, name, chain, capital) {
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open`;
 }
 
+/**
+ * The weekly action, varied by category family so the habit matches
+ * what the protocol actually does: a lender re-balances a borrow, a
+ * liquidity provider re-ranges, a vault holder compounds, an RWA holder
+ * checks the mint, a bridger moves a little back, a derivatives trader
+ * rolls the hedge.
+ */
+function weeklyActionFor(category, name, chain) {
+  const c = (category ?? '').toLowerCase();
+  if (c === 'lending' || c === 'cdp' || c === 'cdp manager' || c === 'uncollateralized lending'
+    || c === 'collateral management' || c === 'collateral markets') {
+    return `Repay a little of the borrow on ${name} on ${chain}, then re-supply the same funds so the borrow and supply stay active`;
+  }
+  if (c === 'dexs' || c === 'liquidity manager') {
+    return `Check the ${name} pool range on ${chain} and move or top up the position only if it has drifted out of range`;
+  }
+  if (c === 'yield aggregator' || c === 'farm' || c === 'leveraged farming' || c === 'yield'
+    || c === 'risk curators' || c === 'onchain capital allocator') {
+    return `Claim and compound any rewards in the ${name} vault on ${chain}, or add a small top-up to the vault shares`;
+  }
+  if (c === 'rwa' || c === 'stablecoin issuer' || c === 'algo-stables'
+    || c === 'dual-token stablecoin' || c === 'stablecoin wrapper') {
+    return `Check the ${name} asset balance on ${chain} and mint or redeem a small amount so the holding stays active`;
+  }
+  if (c === 'bridge' || c === 'cross chain bridge' || c === 'canonical bridge') {
+    return `Bridge a small amount through ${name} to ${chain} and back, keeping the route used and the wallet the same`;
+  }
+  if (c === 'derivatives' || c === 'basis trading' || c === 'interest rate derivatives'
+    || c === 'options' || c === 'options vault' || c === 'synthetics') {
+    return `Roll or re-hedge the small position on ${name} on ${chain} so the margin stays open and the hedge stays balanced`;
+  }
+  if (c === 'liquid staking' || c === 'liquid restaking' || c === 'restaking'
+    || c === 'staking pool' || c === 'restaked btc') {
+    return `Check the staking receipt balance from ${name} on ${chain} and stake a small top-up if the position allows it`;
+  }
+  if (c === 'prediction market') {
+    return `Settle or place one fresh position in an active market on ${name} on ${chain}`;
+  }
+  if (c === 'launchpad') {
+    return `Check the ${name} launch schedule on ${chain} and follow any claim or vesting step that has opened`;
+  }
+  if (c === 'insurance') {
+    return `Check the ${name} cover on ${chain} is still active and renew or extend it before it lapses`;
+  }
+  if (c === 'payments' || c === 'crypto card issuer') {
+    return `Make one small real payment with the ${name} balance on ${chain} so the account stays in use`;
+  }
+  return `Make one qualifying action each week on ${name} on ${chain}, such as a deposit, a swap, a borrow or a vote`;
+}
+
 /** How funds get onto the protocol's first chain. */
 function fundingStep(chain, capital) {
   if (chain === 'Ethereum') {
@@ -141,6 +196,7 @@ function formatStep(step) {
  */
 function farmSteps(p) {
   const name = p.name;
+  const category = p.category || 'Uncategorised';
   const chain = Array.isArray(p.chains) && p.chains.length > 0 ? p.chains[0] : 'its main chain';
   const capital = capitalFor(p.tvl_usd);
   const hold = holdDaysFor(p.age_days);
@@ -148,7 +204,7 @@ function farmSteps(p) {
   const funding = fundingStep(chain, capital);
   const steps = [
     {
-      text: 'Use a fresh wallet that holds only the funds you plan to farm, and write its seed phrase on paper and keep it offline',
+      text: `Use a fresh wallet that holds only the funds you plan to farm on ${name}, which records no token, and write its seed phrase on paper and keep it offline`,
       cost: 'nothing to set up',
       time: '5 minutes',
     },
@@ -159,7 +215,7 @@ function farmSteps(p) {
     },
     funding,
     {
-      text: 'Make one qualifying action each week, such as a deposit, a swap, a borrow or a vote in the protocol',
+      text: weeklyActionFor(p.category, name, chain),
       cost: `${gas} a week`,
       time: '10 minutes a week',
     },
@@ -169,7 +225,7 @@ function farmSteps(p) {
       time: `${hold} days`,
     },
     {
-      text: 'Before you withdraw, open the protocol\'s own published points or rewards link and claim only from that link, and never pay to claim',
+      text: `Before you withdraw, open the protocol's own published points page for ${category} on ${chain} and claim only from that link, and never pay to claim`,
       cost: 'no fee to check, and never pay to claim',
       time: '10 minutes',
     },

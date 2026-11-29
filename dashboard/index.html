@@ -28,8 +28,9 @@
     <div>
       <h1 id="lede-title">What would a token be worth if the record stayed as it is?</h1>
       <p>Every protocol below records no token. The board ranks them by an implied value built only from
-      the snapshot&rsquo;s own figures — TVL, seven-day growth, and how long the protocol has run with no
-      token on record. It does not predict whether or when a token is issued. An implied value is an estimate,
+      the snapshot&rsquo;s own figures — TVL, seven-day growth, how long the protocol has run with no
+      token on record, and a multiple calibrated from live-token protocols in the same snapshot.
+      It does not predict whether or when a token is issued. An implied value is an estimate,
       never a price.</p>
     </div>
     <dl class="stats" aria-label="Board totals">
@@ -38,6 +39,26 @@
       <div class="stat"><dt>Largest category</dt><dd class="num" id="stat-cat">—</dd></div>
       <div class="stat"><dt>Live-token market cap</dt><dd class="num" id="stat-live">—</dd></div>
     </dl>
+  </section>
+
+  <section class="panel calib" id="calibration" aria-labelledby="cal-title">
+    <div class="calib-head">
+      <div>
+        <h2 id="cal-title">Calibration — multiples from live-token comparables</h2>
+        <p class="rule" id="cal-rule">—</p>
+      </div>
+      <dl class="calib-stats" aria-label="Calibration totals">
+        <div class="calib-stat"><dt>Overall median mcap/TVL</dt><dd class="num" id="cal-median">—</dd></div>
+        <div class="calib-stat"><dt>Categories with own multiple</dt><dd class="num" id="cal-own">—</dd></div>
+        <div class="calib-stat"><dt>Live comparables used</dt><dd class="num" id="cal-comps">—</dd></div>
+      </dl>
+    </div>
+    <div class="table-wrap"><table id="cal-top-table">
+      <caption>Each category below earned its own multiple from its live-token comparables. Every other category uses the overall median.</caption>
+      <thead><tr><th scope="col">Category</th><th scope="col">Live comparables</th><th scope="col">Multiple</th><th scope="col">Source</th></tr></thead>
+      <tbody id="cal-top-rows"></tbody>
+    </table></div>
+    <p class="fine" id="cal-fallback-note">—</p>
   </section>
 
   <section class="controls" aria-label="Board controls">
@@ -80,7 +101,7 @@
         <table id="board-table">
           <caption>Pre-token protocols, strongest implied value first. Open a row for its model arithmetic and farm plan.</caption>
           <thead><tr>
-            <th scope="col" aria-sort="descending"><button type="button" data-sort="implied">Rank <span class="ind" aria-hidden="true"></span></button></th>
+            <th scope="col"><button type="button" data-sort="implied">Rank <span class="ind" aria-hidden="true"></span></button></th>
             <th scope="col"><button type="button" data-sort="name">Protocol <span class="ind" aria-hidden="true"></span></button></th>
             <th scope="col"><button type="button" data-sort="tvl">TVL <span class="ind" aria-hidden="true"></span></button></th>
             <th scope="col"><button type="button" data-sort="growth">7d <span class="ind" aria-hidden="true"></span></button></th>
@@ -119,17 +140,39 @@
     </div>
   </div>
 
+  <section class="panel comps" id="comparables" aria-labelledby="comps-title">
+    <h2 id="comps-title">Live comparables behind the multiples</h2>
+    <p>The multiple for a category is the median mcap/TVL of <em>all</em> its live-token comparables, not just
+    the three shown — these are the three largest by market cap in each calibrated category, so the median
+    can be spot-checked against the snapshot. A ratio far from the median is a real comparable, not a
+    mistake: the median is what keeps one outlier from moving the multiple.</p>
+    <div class="table-wrap"><table id="comps-table">
+      <caption>Largest live-token comparables per calibrated category, with their mcap/TVL ratio.</caption>
+      <thead><tr><th scope="col">Category</th><th scope="col">Protocol</th><th scope="col">Market cap</th><th scope="col">TVL</th><th scope="col">mcap / TVL</th></tr></thead>
+      <tbody id="comps-rows"></tbody>
+    </table></div>
+  </section>
+
   <section class="panel model" aria-labelledby="model-title">
     <h2 id="model-title">How implied value is computed</h2>
     <p class="formula" id="formula">—</p>
-    <p>TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first
-    listed — the best record of how long it has run with no token on record; a protocol with no listing
-    date is scored at the model&rsquo;s unknown-age value. The same function scores every row: no protocol
-    name is special-cased and no row is hand-picked. The watchlist is the floor, never the ceiling —
-    the board also carries pre-token protocols below the watchlist floor, found by TVL. What the model
-    does not claim: it does not predict whether or when a token is issued, it is not a price, and
-    &ldquo;records no token&rdquo; means only that the snapshot&rsquo;s record carries none — a protocol may
+    <p>The multiple is calibrated from the snapshot itself: for every live-token protocol the ratio of
+    market cap to TVL is taken, and each category&rsquo;s multiple is the median of its own ratios when it
+    has at least four live comparables, clamped to 0.05–0.60; categories with fewer fall back to the
+    overall median. TVL and seven-day growth come from the snapshot. Age is the time since the protocol
+    was first listed — the best record of how long it has run with no token on record; a protocol with
+    no listing date is scored at the model&rsquo;s unknown-age value. The same function scores every row:
+    no protocol name is special-cased and no row is hand-picked. The watchlist is the floor, never the
+    ceiling — the board also carries pre-token protocols below the watchlist floor, found by TVL. What
+    the model does not claim: it does not predict whether or when a token is issued, it is not a price,
+    and &ldquo;records no token&rdquo; means only that the snapshot&rsquo;s record carries none — a protocol may
     still have a token its record does not carry.</p>
+    <h3>Calibration — multiples from live-token comparables</h3>
+    <div class="table-wrap"><table id="cal-table">
+      <caption>Per-category multiple, comparable count and source. Fallback means the overall median was used.</caption>
+      <thead><tr><th scope="col">Category</th><th scope="col">Comparables</th><th scope="col">Multiple</th><th scope="col">Source</th></tr></thead>
+      <tbody id="cal-rows"></tbody>
+    </table></div>
     <p class="fine">Renders offline from the snapshot data file. No network, no fetch, no outside fonts.</p>
   </section>
 </main>

@@ -1,6 +1,6 @@
 // Token radar entry point (Node 22, standard library only).
 //
-// Reads the sealed snapshot, scores every protocol with the radar-2
+// Reads the sealed snapshot, scores every protocol with the radar-3
 // model in lib/model.ts, writes the ranked board to board.json and the
 // dashboard's data to data.js, copies dashboard/ and screenshots/ into
 // the output directory, and writes dossier.json with the vendored
@@ -98,5 +98,6 @@ writeFileSync(
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
+    `token radar: overall median ${radar.calibration.overall_median}, ${radar.calibration.categories.length} categories calibrated\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashboardFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

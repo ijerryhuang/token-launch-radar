@@ -1,4 +1,4 @@
-// Token radar model "radar-2": one snapshot in, one ranked board out.
+// Token radar model "radar-3": one snapshot in, one ranked board out.
 //
 // The board covers every slug in the snapshot's watchlist (the floor,
 // never the ceiling) plus the 180 strongest rankable pre-token protocols
@@ -7,15 +7,21 @@
 // null); live-token protocols are kept apart and shown with the market's
 // own market cap, never a model value.
 //
-// Implied value follows only from the snapshot's own figures -- TVL,
-// seven-day growth and how long the protocol has run with no token
-// recorded -- through one function applied to every protocol alike:
+// Implied value follows only from the snapshot's own figures. The
+// multiple is not a fixed constant: it is calibrated at runtime from the
+// snapshot's own live-token comparables, per category:
 //
+//   ratio             = mcap_usd / tvl_usd, for live protocols with tvl > 0
+//   overall_median    = median of every live ratio
+//   category multiple = clamp(median of the category's ratios, 0.05, 0.60)
+//                       when the category has >= 4 live comparables,
+//                       otherwise overall_median (source 'fallback')
 //   growth_pct        = clamp(change_7d ?? 0, -50, +100)
 //   growth_multiplier = 1 + 0.5 * growth_pct / 100
 //   age_for_model     = age_days ?? 365
 //   maturity          = 0.55 + 0.45 * sqrt(min(age_for_model, 1460) / 1460)
-//   implied           = max(1, round(tvl_usd * 0.30 * growth * maturity))
+//   implied           = max(1, round(tvl_usd * category_multiple
+//                                     * growth * maturity))
 //
 // Growth is clamped so one wild week cannot dominate the board, and
 // maturity uses a square root so a protocol's first years matter more
@@ -47,9 +53,8 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-/** The radar-2 constants, as the dashboard states them. */
+/** The radar-3 constants, as the dashboard states them. */
 export interface ModelConstants {
-  base_multiple: number;
   growth_weight: number;
   growth_floor: number;
   growth_cap: number;
@@ -57,10 +62,12 @@ export interface ModelConstants {
   maturity_range: number;
   maturity_days: number;
   unknown_age_days: number;
+  min_comps: number;
+  clamp_lo: number;
+  clamp_hi: number;
 }
 
 export const MODEL: ModelConstants = {
-  base_multiple: 0.3,
   growth_weight: 0.5,
   growth_floor: -50,
   growth_cap: 100,
@@ -68,16 +75,47 @@ export const MODEL: ModelConstants = {
   maturity_range: 0.45,
   maturity_days: 1460,
   unknown_age_days: 365,
+  min_comps: 4,
+  clamp_lo: 0.05,
+  clamp_hi: 0.6,
 };
 
 /** The model version the dashboard names. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** Early rows: rankable pre-token protocols below the floor, by TVL. */
 export const EARLY_ROWS = 180;
 
 /** Live-token protocols shown apart, by market cap. */
 export const LIVE_ROWS = 24;
+
+/** One live-token comparable behind a category's multiple. */
+export interface CalibrationComp {
+  slug: string;
+  name: string;
+  ratio: number;
+  mcap_usd: number;
+  tvl_usd: number;
+}
+
+/** One category's calibrated multiple. */
+export interface CalibrationCategory {
+  category: string | null;
+  comps: number;
+  multiple: number;
+  source: 'category' | 'fallback';
+  /** The category's largest live comparables by market cap (up to 3), so the multiple can be audited. */
+  top: CalibrationComp[];
+}
+
+/** The calibration, derived at runtime from the snapshot's live tokens. */
+export interface Calibration {
+  overall_median: number;
+  min_comps: number;
+  clamp_lo: number;
+  clamp_hi: number;
+  categories: CalibrationCategory[];
+}
 
 /** One board.json row. */
 export interface BoardRow {
@@ -96,7 +134,9 @@ export interface BoardRow {
   age_days: number | null;
   implied_value_usd: number;
   model: {
-    base_multiple: number;
+    category_multiple: number;
+    category_comps: number;
+    multiple_source: 'category' | 'fallback';
     growth_pct: number;
     growth_multiplier: number;
     maturity_multiplier: number;
@@ -118,8 +158,12 @@ export interface RadarRow {
   listed_at: string | null;
   age_days: number | null;
   implied_value_usd: number;
+  growth_pct: number;
   growth_multiplier: number;
   maturity_multiplier: number;
+  category_multiple: number;
+  category_comps: number;
+  multiple_source: 'category' | 'fallback';
 }
 
 /** A live-token protocol, shown with the market's own value. */
@@ -140,6 +184,7 @@ export interface RadarData {
   floor_usd: number;
   model_version: string;
   model: ModelConstants;
+  calibration: Calibration;
   watchlist_size: number;
   board_size: number;
   early_size: number;
@@ -163,8 +208,19 @@ function bySlug(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** Category order for the calibration table: names first, null last. */
+function byCategory(a: string | null, b: string | null): number {
+  return bySlug(a ?? '\uFFFF', b ?? '\uFFFF');
+}
+
 function round4(n: number): number {
   return Math.round(n * 1e4) / 1e4;
+}
+
+/** Median of a non-empty sorted array of numbers. */
+function medianOf(sorted: number[]): number {
+  const n = sorted.length;
+  return n % 2 === 1 ? sorted[(n - 1) / 2]! : (sorted[n / 2 - 1]! + sorted[n / 2]!) / 2;
 }
 
 /**
@@ -179,12 +235,67 @@ export function ageDays(asOf: string, listedAt: string | null): number | null {
   return Math.max(0, Math.floor((asOfMs - listedMs) / DAY_MS));
 }
 
+/**
+ * Calibrate the multiples from the snapshot's own live-token
+ * comparables: protocols with a market cap and positive TVL. Every
+ * category's entry records how many comparables backed it and whether
+ * its multiple came from the category or fell back to the overall
+ * median. Categories are keyed by their exact string, null included.
+ */
+export function calibrate(snapshot: Snapshot, model: ModelConstants = MODEL): Calibration {
+  const ratiosByCategory = new Map<string | null, CalibrationComp[]>();
+  const allRatios: number[] = [];
+  for (const p of snapshot.protocols) {
+    if (p.mcap_usd === null || p.tvl_usd <= 0) continue;
+    const ratio = p.mcap_usd / p.tvl_usd;
+    if (!Number.isFinite(ratio)) continue;
+    allRatios.push(ratio);
+    const bucket = ratiosByCategory.get(p.category) ?? [];
+    bucket.push({ slug: p.slug, name: p.name, ratio: round4(ratio), mcap_usd: p.mcap_usd, tvl_usd: p.tvl_usd });
+    ratiosByCategory.set(p.category, bucket);
+  }
+  allRatios.sort((a, b) => a - b);
+  const overall = allRatios.length > 0 ? medianOf(allRatios) : 0;
+  const categories: CalibrationCategory[] = [];
+  for (const [category, comps] of ratiosByCategory) {
+    // Medians use full-precision ratios; the rounded ratio is only the
+    // display value carried on each comparable.
+    const ratios = comps.map((c) => c.mcap_usd / c.tvl_usd).sort((a, b) => a - b);
+    const top = comps
+      .slice()
+      .sort((a, b) => b.mcap_usd - a.mcap_usd || bySlug(a.slug, b.slug))
+      .slice(0, 3);
+    if (comps.length >= model.min_comps) {
+      const multiple = Math.min(model.clamp_hi, Math.max(model.clamp_lo, medianOf(ratios)));
+      categories.push({ category, comps: comps.length, multiple, source: 'category', top });
+    } else {
+      categories.push({ category, comps: comps.length, multiple: overall, source: 'fallback', top });
+    }
+  }
+  categories.sort((a, b) => byCategory(a.category, b.category));
+  return {
+    overall_median: overall,
+    min_comps: model.min_comps,
+    clamp_lo: model.clamp_lo,
+    clamp_hi: model.clamp_hi,
+    categories,
+  };
+}
+
+/** The multiple one category gets, from a calibration. */
+export function multipleFor(calibration: Calibration, category: string | null): CalibrationCategory {
+  const entry = calibration.categories.find((c) => c.category === category);
+  if (entry !== undefined) return entry;
+  return { category, comps: 0, multiple: calibration.overall_median, source: 'fallback', top: [] };
+}
+
 /** The multipliers and the implied value one protocol gets. */
 export function impliedValue(
   protocol: SnapshotProtocol,
   asOf: string,
+  calibration: Calibration,
   model: ModelConstants = MODEL,
-): { implied: number; growthPct: number; growthMult: number; maturityMult: number; age: number | null } {
+): { implied: number; growthPct: number; growthMult: number; maturityMult: number; age: number | null; multiple: CalibrationCategory } {
   const age = ageDays(asOf, protocol.listed_at);
   const rawGrowth = typeof protocol.change_7d === 'number' && Number.isFinite(protocol.change_7d) ? protocol.change_7d : 0;
   const growthPct = Math.min(model.growth_cap, Math.max(model.growth_floor, rawGrowth));
@@ -192,8 +303,9 @@ export function impliedValue(
   const ageForModel = age ?? model.unknown_age_days;
   const cappedAge = Math.min(Math.max(ageForModel, 0), model.maturity_days);
   const maturityMult = model.maturity_floor + model.maturity_range * Math.sqrt(cappedAge / model.maturity_days);
-  const implied = Math.max(1, Math.round(protocol.tvl_usd * model.base_multiple * growthMult * maturityMult));
-  return { implied, growthPct, growthMult, maturityMult, age };
+  const multiple = multipleFor(calibration, protocol.category);
+  const implied = Math.max(1, Math.round(protocol.tvl_usd * multiple.multiple * growthMult * maturityMult));
+  return { implied, growthPct, growthMult, maturityMult, age, multiple };
 }
 
 /** A name ending in a version marker (V2, v2, 2.0 and the like). */
@@ -211,6 +323,7 @@ export function isRankable(p: SnapshotProtocol): boolean {
 
 /** The board: watchlist first as the floor, then the early radar, ranked by implied value. */
 export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): BoardRow[] {
+  const calibration = calibrate(snapshot, model);
   const index = new Map(snapshot.protocols.map((p) => [p.slug, p]));
   const chosen = new Map<string, SnapshotProtocol>();
   for (const slug of snapshot.watchlist) {
@@ -224,7 +337,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
   for (const p of early) chosen.set(p.slug, p);
 
   const scored = [...chosen.values()].map((p) => {
-    const scoredValue = impliedValue(p, snapshot.as_of, model);
+    const scoredValue = impliedValue(p, snapshot.as_of, calibration, model);
     return { p, ...scoredValue };
   });
   scored.sort((a, b) => b.implied - a.implied || bySlug(a.p.slug, b.p.slug));
@@ -244,7 +357,9 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     age_days: s.age,
     implied_value_usd: s.implied,
     model: {
-      base_multiple: model.base_multiple,
+      category_multiple: s.multiple.multiple,
+      category_comps: s.multiple.comps,
+      multiple_source: s.multiple.source,
       growth_pct: s.growthPct,
       growth_multiplier: round4(s.growthMult),
       maturity_multiplier: round4(s.maturityMult),
@@ -291,22 +406,40 @@ export function radarRow(row: BoardRow): RadarRow {
     listed_at: row.listed_at,
     age_days: row.age_days,
     implied_value_usd: row.implied_value_usd,
+    growth_pct: row.model.growth_pct,
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
+    category_multiple: row.model.category_multiple,
+    category_comps: row.model.category_comps,
+    multiple_source: row.model.multiple_source,
   };
 }
 
-/** The board and the dashboard data, from one snapshot. */
+/**
+ * The board and the dashboard data, from one snapshot. The calibration
+ * table covers every category on the board or among the comparables,
+ * so the page can show exactly where each row's multiple came from.
+ */
 export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): { board: BoardRow[]; radar: RadarData } {
   const board = buildBoard(snapshot, model);
+  const calibration = calibrate(snapshot, model);
   const live = liveRows(snapshot);
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
+  const boardCategories = new Set(board.map((r) => r.category));
+  const shown = calibration.categories.filter((c) => boardCategories.has(c.category) || c.comps > 0);
+  for (const cat of boardCategories) {
+    if (!shown.some((c) => c.category === cat)) {
+      shown.push({ category: cat, comps: 0, multiple: calibration.overall_median, source: 'fallback', top: [] });
+    }
+  }
+  shown.sort((a, b) => byCategory(a.category, b.category));
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
     floor_usd: snapshot.floor_usd,
     model_version: MODEL_VERSION,
     model,
+    calibration: { ...calibration, categories: shown },
     watchlist_size: snapshot.watchlist.length,
     board_size: board.length,
     early_size: early,
@@ -348,6 +481,9 @@ export function parseSnapshot(text: string): Snapshot {
     if (typeof p.slug !== 'string' || p.slug.length === 0 || typeof p.name !== 'string' || p.name.length === 0
       || typeof p.tvl_usd !== 'number' || !Number.isFinite(p.tvl_usd)) {
       throw new SnapshotError(`snapshot.json's protocol ${i} lacks a slug, a name or a TVL`);
+    }
+    if (Object.keys(p).length !== 10) {
+      throw new SnapshotError(`snapshot.json's protocol ${i} has ${Object.keys(p).length} fields, not 10`);
     }
     return {
       slug: p.slug,

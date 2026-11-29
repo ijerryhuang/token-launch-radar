@@ -6,46 +6,54 @@
 
 An entry for the [Make.Fun bounty "Build the best token launch radar"](https://make.fun/bounty/token-radar-01) (token-radar-01).
 
-The radar reads a sealed snapshot of 758 DeFi protocols from DefiLlama and ranks the
-ones that record no token yet by what their token would be worth if they launched
-today, with a concrete farm plan for each.
+Pre-token protocols ranked by implied value, for Make.Fun
+`token-radar-01`.
 
-## The model
+## Model
+
+The multiple is calibrated at runtime from the snapshot itself. For
+every live-token protocol the ratio market-cap / TVL is taken; each
+category's multiple is the median of its own ratios when it has at
+least 4 live comparables, clamped to 0.05–0.60, otherwise the overall
+median of all live ratios (source `fallback`).
 
 ```
-implied = round(TVL x 0.30 x (1 + 0.5 x clamp(change_7d, -50, +100) / 100)
-                x (0.55 + 0.45 x sqrt(min(age_days, 1460) / 1460)))
+growth_pct        = clamp(change_7d ?? 0, -50, +100)
+growth_multiplier = 1 + 0.5 * growth_pct / 100
+age               = days from listed_at to as_of (null -> 365)
+maturity          = 0.55 + 0.45 * sqrt(min(age, 1460) / 1460)
+implied           = max(1, round(tvl_usd * category_multiple
+                                 * growth * maturity))
 ```
 
-- **TVL** — the protocol's total value locked, the scale of what a token would price.
-- **7-day growth** — momentum, clamped so one wild week cannot dominate.
-- **Time with no token** — days since DefiLlama began tracking it, with diminishing
-  returns (square root, capped at 4 years).
+Board: the 40-protocol watchlist (the floor) plus the 180 highest-TVL
+rankable pre-token protocols below the watchlist floor, ranked by
+implied value. Rankable means pre-token (mcap, gecko_id and symbol all
+null), category not `CEX`, and the name not ending in a version marker.
+The top 24 live-token protocols by market cap (excluding CEX) are set
+aside and shown with their real market cap.
 
-One function scores every row; no protocol is hardcoded. The board holds 220 rows:
-all 40 protocols on the snapshot's watchlist plus the 180 highest-TVL pre-token
-protocols below the $50M floor. The 24 highest-market-cap protocols whose token
-already trades are set aside in their own labeled section with their actual
-market caps.
-
-Every row carries a 7-step farm plan with concrete costs and times, generated
-from the protocol's category and chains. The dashboard says a protocol
-"records no token" — never that it has none — because DefiLlama's record is not
-proof.
-
-## Run it
+## Run
 
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input input/snapshot.json
+node main.ts --input /input/snapshot.json --output /output
+# or, outside the grader container:
+MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>
 ```
 
-`main.ts` (Node 22, standard library only) writes `board.json`, the dashboard's
-data, and `dossier.json` to the output directory. Two runs write byte-identical
-output.
+Node 22, standard library only. Two runs produce byte-identical
+output. `board.json` holds the ranked rows, `data.js` the dashboard
+dataset (`window.RADAR`), `dashboard/` the static page (no network),
+`screenshots/` the three dashboard screenshots, and `dossier.json`
+the make.fun dossier built by the vendored library.
 
-## The dashboard
+## Files
 
-`dashboard/` is a static page that renders with no network: a sortable, filterable
-board, a detail view for every protocol (showing the model equation in actual
-numbers), and a model panel. `screenshots/` holds three renders of it: the board,
-a protocol detail, and a filtered view.
+- `main.ts` — entry point: parse, score, validate, write, dossier.
+- `lib/model.ts` — the radar-3 model, calibration, board and parser.
+- `dashboard/farm.js` — seven farm steps per protocol, shared by Node
+  and the page; the weekly step varies by category family and the claim
+  step names the protocol's own chain and category.
+- `dashboard/app.js`, `dashboard/index.html`, `dashboard/app.css` —
+  the static dashboard, including the calibration table.
+- `vendor/makefun-board.ts` — the kit's dossier library, unmodified.

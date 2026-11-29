@@ -1,5 +1,5 @@
 /* Token Radar — dark control-room theme.
-   Palette: near-black blue-green canvas, amber for implied value, cyan for
+   Near-black blue-green canvas, amber for implied value, cyan for
    interactive elements. Hairlines, 4/8/16/24px spacing, monospace numerals. */
 :root {
   --canvas: #070e10;
@@ -10,7 +10,6 @@
   --faint: #5d7370;
   --border: #1d3237;
   --amber: #f0a83a;
-  --amber-dim: #7a5a22;
   --cyan: #3ec6c0;
   --cyan-dim: #1d5a58;
   --pos: #4cc38a;
@@ -37,8 +36,6 @@ button { cursor: pointer; }
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .skip { position: absolute; left: -9999px; top: 0; padding: 8px 16px; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); z-index: 30; }
 .skip:focus { left: 16px; top: 16px; }
-
-/* Header */
 .top {
   max-width: 1280px; margin: 0 auto; padding: 24px 24px 16px;
   display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: space-between;
@@ -56,10 +53,7 @@ button { cursor: pointer; }
 .top-meta div { display: grid; gap: 4px; }
 .top-meta dt { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
 .top-meta dd { font-family: var(--font-num); font-size: 13px; }
-
 .shell { max-width: 1280px; margin: 0 auto; padding: 24px; }
-
-/* Lede + stats */
 .lede { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr); gap: 24px; padding: 8px 0 24px; }
 .lede p { color: var(--muted); max-width: 64ch; margin-top: 8px; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; align-self: start; }
@@ -67,8 +61,6 @@ button { cursor: pointer; }
 .stat dt { color: var(--muted); font-size: 12px; }
 .stat dd { font-size: 16px; font-weight: 600; }
 .stat dd.amber { color: var(--amber); }
-
-/* Controls */
 .controls {
   display: flex; flex-wrap: wrap; align-items: end; gap: 16px;
   padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
@@ -86,8 +78,6 @@ button { cursor: pointer; }
 .tabs button { min-height: 32px; padding: 0 16px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
 .tabs button[aria-pressed="true"] { background: var(--cyan-dim); color: #eafaf8; }
 .count { margin-left: auto; color: var(--muted); font-size: 13px; font-family: var(--font-num); align-self: center; }
-
-/* Tables */
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 #board-wrap { margin-top: 24px; }
 .table-wrap { overflow-x: auto; }
@@ -99,10 +89,10 @@ thead th button { display: inline-flex; gap: 4px; align-items: center; border: 0
 thead th button:hover { color: var(--ink); }
 thead th .ind { color: var(--cyan); font-size: 11px; }
 tbody tr:last-child td { border-bottom: 0; }
-tbody tr { cursor: pointer; }
-tbody tr:hover { background: var(--surface-2); }
-tbody tr:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
-tbody tr[data-open="true"] { background: rgba(62, 198, 192, 0.07); }
+#board-table tbody tr { cursor: pointer; }
+#board-table tbody tr:hover { background: var(--surface-2); }
+#board-table tbody tr:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+#board-table tbody tr[data-open="true"] { background: rgba(62, 198, 192, 0.07); }
 .name-cell { display: grid; gap: 2px; }
 .rowlink { border: 0; background: none; padding: 0; text-align: left; font-weight: 650; color: var(--ink); }
 .rowlink:hover { color: var(--cyan); }
@@ -129,18 +119,36 @@ tbody tr[data-open="true"] { background: rgba(62, 198, 192, 0.07); }
   background: var(--surface-2); color: var(--ink);
 }
 .button:hover { border-color: var(--cyan); }
-
-/* Model panel */
+.num.strong { color: var(--ink); font-weight: 700; }
+.calib { margin-top: 24px; padding: 24px; display: grid; gap: 16px; }
+.calib-head { display: flex; flex-wrap: wrap; gap: 24px; justify-content: space-between; align-items: flex-start; }
+.calib-head h2 { margin-bottom: 8px; }
+.rule { color: var(--muted); max-width: 76ch; }
+.calib-stats { display: flex; gap: 32px; flex-wrap: wrap; }
+.calib-stat { display: grid; gap: 4px; }
+.calib-stat dt { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+.calib-stat dd { font-size: 20px; font-weight: 700; color: var(--amber); }
+.calib .table-wrap, .comps .table-wrap { border: 1px solid var(--border); border-radius: 8px; }
+.calib table th, .calib table td, .comps table th, .comps table td { padding: 8px 16px; }
+.comps { margin-top: 24px; padding: 24px; display: grid; gap: 16px; }
+.comps p { color: var(--muted); max-width: 88ch; }
+.comps p em { color: var(--ink); font-style: normal; }
+.deriv {
+  font-family: var(--font-num); font-size: 13px; line-height: 1.7; color: var(--ink);
+  background: var(--canvas); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 16px; margin-top: 16px; overflow-wrap: anywhere;
+}
+.deriv b { color: var(--amber); }
+.detail .fine { margin-top: 8px; }
 .model { margin-top: 24px; padding: 24px; display: grid; gap: 16px; }
 .model p { color: var(--muted); max-width: 88ch; }
+.model h3 { margin-top: 8px; }
 .formula {
   font-family: var(--font-num); font-size: 13px; line-height: 1.7; color: var(--ink);
   background: var(--canvas); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
   overflow-wrap: anywhere;
 }
 .fine { font-size: 12px; color: var(--faint); }
-
-/* Detail dialog */
 .detail {
   position: fixed; top: 0; right: 0; bottom: 0; margin: 0 0 0 auto;
   width: min(560px, 94vw); max-height: 100vh; height: 100%;
@@ -163,7 +171,6 @@ tbody tr[data-open="true"] { background: rgba(62, 198, 192, 0.07); }
 .equation .total .num { color: var(--amber); font-weight: 700; }
 .check { margin-top: 16px; color: var(--muted); font-size: 13px; }
 .check b { color: var(--pos); font-weight: 600; }
-.check b.bad { color: var(--neg); }
 .steps { margin: 0; padding-left: 24px; display: grid; gap: 16px; }
 .steps li { padding-left: 8px; }
 .steps li::marker { color: var(--cyan); font-family: var(--font-num); }
@@ -173,7 +180,6 @@ tbody tr[data-open="true"] { background: rgba(62, 198, 192, 0.07); }
 .meta-grid dt { color: var(--muted); font-size: 12px; }
 .meta-grid dd { font-family: var(--font-num); }
 .noscript { padding: 24px; color: var(--neg); text-align: center; }
-
 @media (max-width: 900px) {
   .shell { padding: 16px; }
   .top { padding: 16px 16px 8px; }

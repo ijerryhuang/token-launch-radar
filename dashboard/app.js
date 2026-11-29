@@ -1,6 +1,8 @@
-// Token Radar dashboard. Renders only from window.RADAR (data.js beside this
-// folder); no network, no fetch, no outside fonts. Farm steps come from
-// farm.js — this file never duplicates the farm-step templates.
+// Token Radar dashboard (radar-3). Renders only from window.RADAR
+// (data.js beside this folder); no network, no fetch, no outside fonts.
+// Farm steps come from farm.js — this file never duplicates the
+// farm-step templates. The multiple is read from each row, so the page
+// recomputes exactly the value the board carries.
 var farmSteps = (window.FARM || {}).farmSteps;
 
 var DATA = window.RADAR;
@@ -27,6 +29,10 @@ function fmtUsd(n) {
   if (a >= 1e3) return '$' + Math.round(n / 1e3) + 'K';
   return '$' + Math.round(n);
 }
+function fmtInt(n) {
+  if (n == null || !isFinite(n)) return 'n/a';
+  return '$' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 function fmtPct(n) {
   if (n == null || !isFinite(n)) return 'n/a';
   return (n > 0 ? '+' : '') + n.toFixed(2) + '%';
@@ -45,20 +51,23 @@ function chainsOf(r) {
 }
 function growthClass(n) { return n == null ? '' : (n >= 0 ? 'pos' : 'neg'); }
 
-// The model, recomputed here from the snapshot figures and DATA.model so the
-// page and board.json can be checked against each other, row by row.
+// The model, recomputed here from the snapshot figures, the row's own
+// calibrated multiple and DATA.model, so the page and board.json can be
+// checked against each other, row by row.
 function recompute(r, m) {
   var g = r.change_7d == null ? 0 : r.change_7d;
   g = Math.min(m.growth_cap, Math.max(m.growth_floor, g));
   var gm = 1 + (g / 100) * m.growth_weight;
   var age = r.age_days == null ? m.unknown_age_days : r.age_days;
   var mm = m.maturity_floor + Math.sqrt(Math.min(Math.max(age, 0), m.maturity_days) / m.maturity_days) * m.maturity_range;
-  return { growth: g, gm: gm, mm: mm, age: age, value: Math.max(1, Math.round(r.tvl_usd * m.base_multiple * gm * mm)) };
+  return { growth: g, gm: gm, mm: mm, age: age, value: Math.max(1, Math.round(r.tvl_usd * r.category_multiple * gm * mm)) };
 }
-function formulaText(m) {
-  return 'implied value = round( TVL x ' + m.base_multiple +
+function formulaText(m, c) {
+  return 'implied value = round( TVL x category multiple' +
     ' x (1 + clamp(7d change, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ')' +
     ' x (' + m.maturity_floor + ' + sqrt(min(age, ' + m.maturity_days + ') / ' + m.maturity_days + ') x ' + m.maturity_range + ') )' +
+    '   Category multiple = median market-cap/TVL of live tokens in that category (at least ' + m.min_comps +
+    ' comparables, clamped to ' + m.clamp_lo + '–' + m.clamp_hi + '), else the overall median ' + c.overall_median.toFixed(4) + '.' +
     '   Age unknown: ' + m.unknown_age_days + ' days. Result at least $1.';
 }
 
@@ -115,7 +124,7 @@ function sorted(list) {
   });
 }
 
-// ---- static header, stats, model panel, filter options ----
+// ---- static header, stats, model panel, filter options, calibration ----
 function initStatic() {
   $('meta-date').textContent = DATA.as_of;
   $('meta-model').textContent = DATA.model_version;
@@ -132,7 +141,7 @@ function initStatic() {
   $('stat-median').textContent = fmtUsd(median);
   $('stat-cat').textContent = topCat + ' · ' + (counts[topCat] || 0);
   $('stat-live').textContent = fmtUsd(liveTotal);
-  $('formula').textContent = formulaText(DATA.model);
+  $('formula').textContent = formulaText(DATA.model, DATA.calibration);
   var cats = {};
   DATA.rows.concat(DATA.live).forEach(function (r) { cats[catOf(r)] = catLabel(r); });
   var catSel = $('category');
@@ -144,6 +153,34 @@ function initStatic() {
   $('chain').innerHTML = '<option value="all">All chains</option>' + Object.keys(chains).sort().map(function (c) {
     return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
   }).join('');
+  $('cal-rows').innerHTML = (DATA.calibration.categories || []).map(function (c) {
+    return '<tr><td>' + esc(c.category || 'Uncategorised') + '</td><td class="num">' + c.comps + '</td>' +
+      '<td class="num">' + c.multiple.toFixed(4) + '</td><td>' + (c.source === 'category' ? 'Category median' : 'Overall median') + '</td></tr>';
+  }).join('');
+  // ---- prominent calibration panel (above the board) ----
+  var cal = DATA.calibration;
+  var own = cal.categories.filter(function (c) { return c.source === 'category'; });
+  var fallbacks = cal.categories.filter(function (c) { return c.source === 'fallback'; });
+  var totalComps = cal.categories.reduce(function (s, c) { return s + c.comps; }, 0);
+  $('cal-rule').textContent = 'Each category\u2019s multiple is the median market-cap/TVL of its live-token protocols when it has at least ' + DATA.model.min_comps + ' comparables, clamped to ' + DATA.model.clamp_lo + '–' + DATA.model.clamp_hi + '; categories with fewer use the overall median ' + cal.overall_median.toFixed(4) + '.';
+  $('cal-median').textContent = cal.overall_median.toFixed(4);
+  $('cal-own').textContent = own.length + ' of ' + cal.categories.length;
+  $('cal-comps').textContent = String(totalComps);
+  $('cal-top-rows').innerHTML = own.map(function (c) {
+    return '<tr><td>' + esc(c.category || 'Uncategorised') + '</td><td class="num">' + c.comps + '</td>' +
+      '<td class="num strong">' + c.multiple.toFixed(4) + '</td><td>Category median</td></tr>';
+  }).join('');
+  $('cal-fallback-note').textContent = fallbacks.length + ' further categories have fewer than ' + DATA.model.min_comps + ' live comparables each and use the overall median ' + cal.overall_median.toFixed(4) + ' — the full ' + cal.categories.length + '-category table is in \u201cHow implied value is computed\u201d below.';
+  // ---- live comparables behind the multiples ----
+  var compRows = [];
+  own.forEach(function (c) {
+    (c.top || []).forEach(function (t) {
+      compRows.push('<tr><td>' + esc(c.category || 'Uncategorised') + '</td><td>' + esc(t.name) + '</td>' +
+        '<td class="num">' + fmtUsd(t.mcap_usd) + '</td><td class="num">' + fmtUsd(t.tvl_usd) + '</td>' +
+        '<td class="num strong">' + t.ratio.toFixed(4) + '</td></tr>');
+    });
+  });
+  $('comps-rows').innerHTML = compRows.join('');
 }
 
 // ---- board rendering ----
@@ -229,13 +266,15 @@ function openDetail(slug) {
     '<button type="button" class="close" id="detail-close" aria-label="Close details">Close</button></div>' +
     '<section class="detail-section"><h3>Implied value</h3><div class="equation">' +
     '<div><span>TVL</span><span class="num">' + fmtUsd(row.tvl_usd) + '</span></div>' +
-    '<div><span>Base — TVL x ' + m.base_multiple + '</span><span class="num">' + fmtUsd(row.tvl_usd * m.base_multiple) + '</span></div>' +
+    '<div><span>Category multiple — ' + esc(catLabel(row)) + ' (' + row.category_comps + ' comparable' + (row.category_comps === 1 ? '' : 's') + ', ' + esc(row.multiple_source) + ')</span><span class="num">' + row.category_multiple.toFixed(4) + '</span></div>' +
     '<div><span>7d change (clamped)</span><span class="num">' + fmtPct(rc.growth) + '</span></div>' +
     '<div><span>Growth multiplier</span><span class="num">' + row.growth_multiplier + '</span></div>' +
     '<div><span>Age used — ' + (row.age_days == null ? 'unknown, model default' : 'listed') + '</span><span class="num">' + fmtAge(rc.age) + '</span></div>' +
     '<div><span>Maturity multiplier</span><span class="num">' + row.maturity_multiplier + '</span></div>' +
     '<div class="total"><span>Implied value</span><span class="num">' + fmtUsd(row.implied_value_usd) + '</span></div>' +
-    '</div><p class="check">This page recomputes the row from TVL, growth and age as <b>' + fmtUsd(rc.value) + '</b> — ' +
+    '</div><p class="deriv">' + fmtInt(row.tvl_usd) + ' &times; ' + row.category_multiple.toFixed(4) + ' &times; ' + row.growth_multiplier.toFixed(4) + ' &times; ' + row.maturity_multiplier.toFixed(4) + ' &rarr; <b>' + fmtInt(row.implied_value_usd) + '</b></p>' +
+    '<p class="fine">TVL &times; category multiple &times; growth multiplier &times; maturity multiplier. Multipliers are rounded to 4 places for display; the recompute check below uses full precision.</p>' +
+    '<p class="check">This page recomputes the row from TVL, growth and age as <b>' + fmtUsd(rc.value) + '</b> — ' +
     (match ? 'the same number the board carries.' : 'which differs from the board figure; the data would be stale.') +
     ' An estimate, not a price. ' + esc(row.name) + ' records no token.</p></section>' +
     '<section class="detail-section"><h3>Farm plan — 7 steps</h3><ol class="steps">' +
