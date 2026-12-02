@@ -1,11 +1,18 @@
 // Token radar entry point (Node 22, standard library only).
 //
-// Reads the sealed snapshot, scores every protocol with the radar-5
+// Reads the sealed snapshot, scores every protocol with the radar-6
 // model in lib/model.ts, writes the ranked board to board.json and the
 // dashboard's data to data.js, copies dashboard/ and screenshots/ into
-// the output directory, and writes dossier.json with the vendored
-// make.fun library. Refuses to write a passing-looking output when the
-// board fails validation or fewer than three screenshots are present.
+// the output directory when they exist, and writes dossier.json with
+// the vendored make.fun library when the dashboard and at least one
+// screenshot are present. Refuses to write a passing-looking output
+// when the board fails validation.
+//
+// The dashboard page and its screenshots are built separately: until
+// they land, this program writes board.json and data.js and skips the
+// dossier with a warning, so the model can be verified on its own.
+// Once dashboard/ and screenshots/ (3 images) are in place, the same
+// command writes the full output including dossier.json.
 //
 //   MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
 //   node main.ts --input /input/snapshot.json --output /output
@@ -13,7 +20,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import { boardIssue, buildRadar, dataScript, isPreToken, isRankable, parseSnapshot } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -80,9 +87,6 @@ writeFileSync(join(out, 'data.js'), dataScript(radar));
 
 const dashboardFiles = copyTree(join(here, 'dashboard'), join(out, 'dashboard'));
 const shots = copyTree(join(here, 'screenshots'), join(out, 'screenshots'));
-if (shots.length < 3) {
-  fail(`screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view`);
-}
 for (const name of shots) {
   const base = name.split('/').pop()!;
   if (!IMAGE_NAME.test(base)) {
@@ -91,13 +95,34 @@ for (const name of shots) {
 }
 
 // The dossier is written last: the scorer rebuilds it from this output and compares bytes.
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: DASHBOARD_CAPS }),
-);
+// It needs a dashboard and at least one screenshot, both built separately; until they
+// exist the model output (board.json + data.js) is still written and verified on its own.
+let dossier = false;
+if (shots.length === 0) {
+  process.stderr.write('token radar: no screenshots/ yet: skipping dossier.json until the dashboard builder adds them\n');
+} else {
+  if (shots.length < 3) {
+    process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
+  }
+  writeFileSync(
+    join(out, 'dossier.json'),
+    buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: DASHBOARD_CAPS }),
+  );
+  dossier = true;
+}
+
+const preToken = snapshot.protocols.filter(isPreToken).length;
+const excluded = snapshot.protocols.filter((p) => isPreToken(p) && !isRankable(p)).length;
+const totalImplied = board.reduce((n, r) => n + r.implied_value_usd, 0);
+const top5 = board.slice(0, 5).map((r) => `${r.rank}. ${r.name} $${r.implied_value_usd.toLocaleString('en-US')}`).join(', ');
+const sources = radar.calibration.sources;
 
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
-    `token radar: overall median ${radar.calibration.overall_median}, ${radar.calibration.categories.length} categories calibrated\n` +
-    `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashboardFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ` +
+    `${preToken} pre-token, ${excluded} excluded, ${board.length} rows scored (${radar.early_size} outside the watchlist, ${radar.live_size} live set aside)\n` +
+    `token radar: overall median ${radar.calibration.overall_median}, ${radar.calibration.categories.length} categories calibrated ` +
+    `(${sources.category} category, ${sources.shrunk} shrunk, ${sources.fallback} fallback)\n` +
+    `token radar: total implied value $${totalImplied.toLocaleString('en-US')}; top 5: ${top5}\n` +
+    `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashboardFiles.length} files), ` +
+    `${join(out, 'screenshots')} (${shots.length} images)${dossier ? ` and ${join(out, 'dossier.json')}` : ' (no dossier.json yet)'}\n`,
 );

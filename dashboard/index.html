@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Token Launch Radar — radar-5</title>
+<title>Token Launch Radar — radar-6</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
   <dl class="meta">
     <div><dt>Snapshot</dt><dd id="m-asof">—</dd></div>
     <div><dt>Source</dt><dd id="m-source">—</dd></div>
-    <div><dt>Model</dt><dd id="m-model">radar-5</dd></div>
+    <div><dt>Model</dt><dd id="m-model">radar-6</dd></div>
     <div><dt>Coverage</dt><dd id="m-cov">—</dd></div>
   </dl>
 </header>
@@ -30,15 +30,16 @@
     <p class="rules" id="cal-rules"></p>
     <div class="cal-grid">
       <div><span class="k">Overall median multiple</span><b id="cal-median">—</b></div>
-      <div><span class="k">Categories on fallback</span><b id="cal-fallback">—</b></div>
+      <div><span class="k">Category / shrunk / fallback</span><b id="cal-sources">—</b></div>
       <div><span class="k">Live comparables used</span><b id="cal-comps">—</b></div>
     </div>
+    <p class="fine" id="cal-shrink"></p>
     <p class="fine" id="cal-clean"></p>
     <div class="tbl-wrap"><table class="mini" id="cal-table">
-      <thead><tr><th>Category</th><th>Comps</th><th>Multiple</th><th>Source</th></tr></thead>
+      <thead><tr><th>Category</th><th>Comps</th><th>Q1</th><th>Median</th><th>Q3</th><th>Multiple</th><th>Source</th></tr></thead>
       <tbody></tbody>
     </table></div>
-    <p class="fine">Fallback: a category with fewer than 4 live comparables uses the overall median multiple instead of its own noisy median. Multiples are clamped to the range shown above.</p>
+    <p class="fine">Category: 4+ live comparables use the category median. Shrunk: 2–3 comparables are pulled toward the overall median (formula above). Fallback: 0–1 comparables use the overall median. Q1 / median / Q3 are the Tukey hinges of the category's live mcap/TVL ratios; a single comparable never sets a multiple. Multiples are clamped to the range shown above.</p>
   </section>
 
   <section class="panel" id="distribution">
@@ -47,7 +48,7 @@
       <canvas id="scatter" width="1200" height="420"></canvas>
       <div id="tip" class="tip" hidden></div>
     </div>
-    <p class="fine">Each dot is one pre-token protocol; the closer to the top right, the higher both TVL and implied value. Amber = watchlist, cyan = early. The dashed line marks implied = TVL × overall median multiple. Hover a dot for its name; click it to open the detail.</p>
+    <p class="fine">Each dot is one of the 197 pre-token protocols; the closer to the top right, the higher both TVL and implied value. Amber = on the 40-protocol watchlist, cyan = outside it. The dashed line marks implied = TVL × overall median multiple. Hover a dot for its name; click it to open the detail.</p>
   </section>
 
   <section class="controls" id="controls">
@@ -106,12 +107,12 @@
     <ul class="model-list" id="model-list"></ul>
     <p class="fine" id="model-clean"></p>
     <div class="tbl-wrap"><table class="mini" id="model-table">
-      <thead><tr><th>Category</th><th>Comps</th><th>Multiple</th><th>Source</th></tr></thead>
+      <thead><tr><th>Category</th><th>Comps</th><th>Q1</th><th>Median</th><th>Q3</th><th>Multiple</th><th>Source</th></tr></thead>
       <tbody></tbody>
     </table></div>
   </section>
 </main>
-<footer><p>Token Launch Radar · model radar-5 · snapshot data as labelled above. Implied values are estimates from public multiples, not investment advice.</p></footer>
+<footer><p>Token Launch Radar · model radar-6 · snapshot data as labelled above. Implied values are estimates from public multiples, not investment advice.</p></footer>
 
 <div class="dlg" id="dlg" hidden><div class="dlg-card" id="dlg-card" role="dialog" aria-modal="true"></div></div>
 <script src="../data.js"></script>

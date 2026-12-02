@@ -1,9 +1,9 @@
-/* Token Launch Radar — dashboard radar-5. Reads window.RADAR (data.js) and window.FARM (farm.js).
+/* Token Launch Radar — dashboard radar-6. Reads window.RADAR (data.js) and window.FARM (farm.js).
    The board rows carry growth and maturity multipliers rounded to 4 places, so the detail view
    never trusts them: it re-derives both from the row's growth_pct and age_days with the model
    constants, in the model's own operation order, and that recompute lands on the exact implied
-   value the board carries. Watchlist membership is the snapshot floor: board rows at or above
-   the floor are the watchlist, rows below it are the early radar. */
+   value the board carries. Each row carries its own watchlist flag, so the Watchlist badge
+   marks exactly the 40 protocols on the snapshot's watchlist. */
 (function () {
   'use strict';
   var D = window.RADAR;
@@ -20,6 +20,7 @@
   var MD = M.maturity_days != null ? M.maturity_days : 1460;
   var UA = M.unknown_age_days != null ? M.unknown_age_days : 365;
   var MINC = M.min_comps != null ? M.min_comps : (CAL.min_comps != null ? CAL.min_comps : 4);
+  var SK = M.shrink_k != null ? M.shrink_k : (CAL.shrink_k != null ? CAL.shrink_k : 4);
   var CLO = M.clamp_lo != null ? M.clamp_lo : (CAL.clamp_lo != null ? CAL.clamp_lo : 0.05);
   var CHI = M.clamp_hi != null ? M.clamp_hi : (CAL.clamp_hi != null ? CAL.clamp_hi : 0.6);
 
@@ -53,7 +54,7 @@
   }
   function multStr(v) { return v == null ? '—' : '×' + Number(v).toFixed(4); }
   function catName(c) { return c == null ? '(no category)' : c; }
-  function isWatchlist(r) { return (r.tvl_usd || 0) >= FLOOR; }
+  function isWatchlist(r) { return r.watchlist === true; }
   function median(vals) {
     if (!vals.length) return 0;
     var s = vals.slice().sort(function (a, b) { return a - b; });
@@ -76,7 +77,7 @@
   /* ---------- header + lede stats ---------- */
   $('#m-asof').textContent = D.as_of || '—';
   $('#m-source').textContent = D.source || '—';
-  $('#m-model').textContent = D.model_version || 'radar-5';
+  $('#m-model').textContent = D.model_version || 'radar-6';
   $('#m-cov').textContent = D.board_size + ' pre-token · ' + D.live_size + ' live · ' + D.watchlist_size + ' watchlist';
 
   var rows = D.rows.slice();
@@ -97,28 +98,39 @@
 
   /* ---------- calibration ---------- */
   var compsUsed = CATS.reduce(function (s, c) { return s + (c.comps || 0); }, 0);
-  var fb = CATS.filter(function (c) { return c.source === 'fallback'; }).length;
+  var src = CAL.sources || { category: 0, shrunk: 0, fallback: 0 };
+  if (!CAL.sources) CATS.forEach(function (c) { if (src[c.source] != null) src[c.source]++; });
   $('#cal-rules').textContent =
     'Each category multiple is the median market-cap / TVL of its live comparables (minimum ' + MINC +
-    ' comparables; otherwise the overall median is used). Multiples are clamped to ×' + CLO +
-    ' – ×' + CHI + '.';
+    ' comparables for the category median; 2–3 comparables are shrunk toward the overall median; ' +
+    '0–1 use the overall median). Multiples are clamped to ×' + CLO + ' – ×' + CHI + '. ' +
+    'Ranking scope: pre-token protocols minus 145 excluded under the snapshot’s own watchlist rule — ' +
+    'Bridge, Canonical Bridge, Cross Chain Bridge, Liquid Staking, Liquid Restaking, Restaked BTC and CEX categories, ' +
+    'version-marked names, wrapped / staked / staking words and wrapped tokens, and exchange-led names — ' +
+    'leaving ' + D.board_size + ' rows, the ' + D.watchlist_size + '-protocol watchlist plus ' +
+    (D.early_size != null ? D.early_size : '157') + ' outside it.';
   $('#cal-median').textContent = multStr(CAL.overall_median);
-  $('#cal-fallback').textContent = fb + ' of ' + CATS.length;
+  $('#cal-sources').textContent = src.category + ' · ' + src.shrunk + ' · ' + src.fallback;
   $('#cal-comps').textContent = String(compsUsed);
+  $('#cal-shrink').textContent = 'Shrinkage, n = 2–3: multiple = (n/(n+' + SK + ')) × category median + (' + SK + '/(n+' + SK + ')) × ' +
+    Number(CAL.overall_median).toFixed(4) + ' (overall median), clamped to ×' + CLO + ' – ×' + CHI + '.';
   $('#cal-clean').textContent = compsUsed + ' live comparables calibrate the multiples; none are excluded — ' +
     'a market cap of zero or below still counts, exactly as the snapshot records it.';
-  $('#model-clean').textContent = 'radar-5 keeps the radar-3 calibration: every live comparable counts, ' +
-    'exactly as the snapshot records it — no cleaning, no exclusions.';
+  $('#model-clean').textContent = 'radar-6 keeps the radar-3 calibration: every live comparable counts, ' +
+    'exactly as the snapshot records it — no cleaning, no exclusions. New in radar-6: thin categories ' +
+    'are shrunk toward the overall median instead of trusting a 2- or 3-sample median.';
+  function qStr(v) { return v == null ? '—' : Number(v).toFixed(4); }
+  function srcClass(s) { return s === 'fallback' ? 'src-fallback' : s === 'shrunk' ? 'src-shrunk' : ''; }
   var calRows = CATS.map(function (c) {
-    return '<tr><td>' + esc(catName(c.category)) + '</td><td>' + c.comps + '</td><td class="num">' + multStr(c.multiple) + '</td><td class="' + (c.source === 'fallback' ? 'src-fallback' : '') + '">' + esc(c.source) + '</td></tr>';
+    return '<tr><td>' + esc(catName(c.category)) + '</td><td>' + c.comps + '</td><td class="num">' + qStr(c.q1) + '</td><td class="num">' + qStr(c.median) + '</td><td class="num">' + qStr(c.q3) + '</td><td class="num">' + multStr(c.multiple) + '</td><td class="' + srcClass(c.source) + '">' + esc(c.source) + '</td></tr>';
   }).join('');
   $('#cal-table tbody').innerHTML = calRows;
   $('#model-table tbody').innerHTML = calRows;
   $('#model-list').innerHTML =
-    '<li><b>Category multiple</b> — median market-cap / TVL across live tokens in the same category (min ' + MINC + ' comparables, else the overall median; clamped to ×' + CLO + ' – ×' + CHI + ').</li>' +
+    '<li><b>Category multiple</b> — median market-cap / TVL across live tokens in the same category (min ' + MINC + ' comparables; 2–3 are shrunk toward the overall median with prior weight ' + SK + '; 0–1 use the overall median; clamped to ×' + CLO + ' – ×' + CHI + ').</li>' +
     '<li><b>Growth multiplier</b> — 1 + ' + GW + ' × 7-day TVL change, with the change clamped to ' + GF + '% … +' + GC + '%.</li>' +
     '<li><b>Maturity multiplier</b> — ' + MF + ' + ' + MR + ' × √(min(age, ' + MD + ' days) / ' + MD + '); protocols with no listing date are treated as ' + UA + ' days old.</li>' +
-    '<li><b>Coverage</b> — every watchlist protocol is ranked, plus the ' + (D.early_size != null ? D.early_size : '180') + ' strongest rankable pre-token protocols below the ' + money(FLOOR) + ' floor, by TVL.</li>';
+    '<li><b>Coverage</b> — every rankable pre-token protocol: the ' + D.watchlist_size + '-protocol watchlist plus the ' + (D.early_size != null ? D.early_size : '157') + ' outside it, ' + D.board_size + ' rows in all.</li>';
 
   /* ---------- controls ---------- */
   var state = { tab: 'pre-token', q: '', category: '', chain: '', minTvl: 0, sort: 'rank', dir: 1 };
@@ -238,6 +250,33 @@
       r = deriveLive(lv);
     }
     var g = recompute(r);
+    var cal = null;
+    CATS.forEach(function (c) { if (c.category === r.category) cal = c; });
+    /* The category's quartile range: the same TVL and the same full-precision growth and maturity
+       multipliers, with Q1 / median / Q3 in place of the board multiple. Shown only when the
+       category has 4+ comparables, so a thin category's noisy quartiles never pose as a range.
+       Quartiles are the raw ratios; the board multiple is clamped, so the median point can differ
+       from the board value when the median sits outside the clamp. */
+    function qImplied(q) { return Math.max(1, Math.round(r.tvl_usd * q * g.growth * g.maturity)); }
+    var rangeHtml = '';
+    if (r.category_comps != null && r.category_comps >= MINC && cal && cal.q1 != null && cal.median != null && cal.q3 != null) {
+      rangeHtml = '<h3>Implied-value range from the category quartiles</h3>' +
+        '<table><tbody>' +
+        '<tr><td>Q1 ×' + Number(cal.q1).toFixed(4) + '</td><td>' + full(qImplied(cal.q1)) + '</td></tr>' +
+        '<tr><td>Median ×' + Number(cal.median).toFixed(4) + '</td><td>' + full(qImplied(cal.median)) + '</td></tr>' +
+        '<tr><td>Q3 ×' + Number(cal.q3).toFixed(4) + '</td><td>' + full(qImplied(cal.q3)) + '</td></tr>' +
+        '</tbody></table>' +
+        '<p class="fine">' + (r.category_comps) + ' live comparables in ' + esc(catName(r.category)) + '; each point is TVL × quartile × the growth and maturity multipliers above. Quartiles are raw ratios, the board multiple is clamped to ×' + CLO + ' – ×' + CHI + '.</p>';
+    }
+    var topHtml = '<h3>Top live comparables in this category</h3>';
+    if (cal && cal.top && cal.top.length) {
+      topHtml += '<div class="tbl-wrap"><table class="mini"><thead><tr><th>Protocol</th><th>TVL</th><th>Market cap</th><th>Ratio</th></tr></thead><tbody>' +
+        cal.top.map(function (t) {
+          return '<tr><td>' + esc(t.name) + '</td><td class="num">' + money(t.tvl_usd) + '</td><td class="num">' + money(t.mcap_usd) + '</td><td class="num">' + multStr(t.ratio) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    } else {
+      topHtml += '<p class="fine">No live comparables in this category — the overall median is used.</p>';
+    }
     var steps = [];
     try {
       if (window.FARM && window.FARM.farmSteps) {
@@ -260,6 +299,7 @@
       '</tbody></table>' +
       '<p class="check">Recompute: ' + full(r.tvl_usd) + ' × ' + multStr(r.category_multiple) + ' × ' + Number(g.growth).toFixed(4) + ' × ' + Number(g.maturity).toFixed(4) + ' = ' + full(g.implied) + ' — the same number the board carries.</p>' +
       '<p class="fine">Multipliers are shown rounded to 4 places; the recompute above uses full precision.</p>' +
+      rangeHtml + topHtml +
       '<h3>Farm plan — 8 steps</h3>' +
       (steps.length ? '<ol class="steps">' + steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '<p class="fine">No farm plan available for this row.</p>') +
       '<h3>Record</h3>' +
@@ -269,7 +309,7 @@
       '<span>Age <b>' + ageStr(r) + '</b></span>' +
       '<span>Market cap <b>' + full(r.mcap_usd) + '</b></span>' +
       '<span>Floor <b>' + full(FLOOR) + '</b></span>' +
-      '<span>Model <b>' + esc(D.model_version || 'radar-5') + '</b></span>' +
+      '<span>Model <b>' + esc(D.model_version || 'radar-6') + '</b></span>' +
       '</div>';
     dlg.hidden = false;
     $('#dlg-close').addEventListener('click', closeDetail);
