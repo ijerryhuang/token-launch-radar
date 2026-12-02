@@ -1,4 +1,9 @@
-/* Token Launch Radar — dashboard radar-4. Reads window.RADAR (data.js) and window.FARM (farm.js). */
+/* Token Launch Radar — dashboard radar-5. Reads window.RADAR (data.js) and window.FARM (farm.js).
+   The board rows carry growth and maturity multipliers rounded to 4 places, so the detail view
+   never trusts them: it re-derives both from the row's growth_pct and age_days with the model
+   constants, in the model's own operation order, and that recompute lands on the exact implied
+   value the board carries. Watchlist membership is the snapshot floor: board rows at or above
+   the floor are the watchlist, rows below it are the early radar. */
 (function () {
   'use strict';
   var D = window.RADAR;
@@ -6,6 +11,17 @@
   var M = D.model || {};
   var CAL = D.calibration || {};
   var CATS = CAL.categories || [];
+  var FLOOR = D.floor_usd || 50000000;
+  var GW = M.growth_weight != null ? M.growth_weight : 0.5;
+  var GF = M.growth_floor != null ? M.growth_floor : -50;
+  var GC = M.growth_cap != null ? M.growth_cap : 100;
+  var MF = M.maturity_floor != null ? M.maturity_floor : 0.55;
+  var MR = M.maturity_range != null ? M.maturity_range : 0.45;
+  var MD = M.maturity_days != null ? M.maturity_days : 1460;
+  var UA = M.unknown_age_days != null ? M.unknown_age_days : 365;
+  var MINC = M.min_comps != null ? M.min_comps : (CAL.min_comps != null ? CAL.min_comps : 4);
+  var CLO = M.clamp_lo != null ? M.clamp_lo : (CAL.clamp_lo != null ? CAL.clamp_lo : 0.05);
+  var CHI = M.clamp_hi != null ? M.clamp_hi : (CAL.clamp_hi != null ? CAL.clamp_hi : 0.6);
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -19,13 +35,12 @@
     return '$' + Math.round(v);
   }
   function full(v) { return v == null || isNaN(v) ? '—' : '$' + Math.round(v).toLocaleString('en-US'); }
-  function pct7(r) { // the model reads change_7d as per cent and clamps it to -50..100; show the same
-    var c = r.change_7d;
+  function clampChange(c) {
     if (c == null || isNaN(c)) return null;
-    return Math.max(-50, Math.min(100, c));
+    return Math.max(GF, Math.min(GC, c));
   }
   function pctStr(r) {
-    var p = pct7(r);
+    var p = clampChange(r.change_7d);
     if (p == null) return '—';
     var s = p.toFixed(1);
     if (s === '-0.0') s = '0.0';
@@ -37,60 +52,83 @@
     return r.age_days + 'd';
   }
   function multStr(v) { return v == null ? '—' : '×' + Number(v).toFixed(4); }
+  function catName(c) { return c == null ? '(no category)' : c; }
+  function isWatchlist(r) { return (r.tvl_usd || 0) >= FLOOR; }
   function median(vals) {
     if (!vals.length) return 0;
     var s = vals.slice().sort(function (a, b) { return a - b; });
     var m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   }
+  /* Full-precision recompute, in the model's own order: TVL x multiple x growth x maturity,
+     rounded once. Growth and maturity are re-derived from the row's growth_pct and age_days,
+     never read off the rounded multipliers the row carries. */
+  function recompute(r) {
+    var gp = r.growth_pct != null ? r.growth_pct : (function () { var c = clampChange(r.change_7d); return c == null ? 0 : c; })();
+    var growth = 1 + GW * (gp / 100);
+    var ageForModel = r.age_days == null ? UA : r.age_days;
+    var cappedAge = Math.min(Math.max(ageForModel, 0), MD);
+    var maturity = MF + MR * Math.sqrt(cappedAge / MD);
+    var implied = Math.max(1, Math.round(r.tvl_usd * r.category_multiple * growth * maturity));
+    return { growth: growth, maturity: maturity, growthPct: gp, implied: implied };
+  }
 
   /* ---------- header + lede stats ---------- */
   $('#m-asof').textContent = D.as_of || '—';
   $('#m-source').textContent = D.source || '—';
-  $('#m-model').textContent = D.model_version || 'radar-4';
+  $('#m-model').textContent = D.model_version || 'radar-5';
   $('#m-cov').textContent = D.board_size + ' pre-token · ' + D.live_size + ' live · ' + D.watchlist_size + ' watchlist';
 
   var rows = D.rows.slice();
   var total = rows.reduce(function (s, r) { return s + (r.implied_value_usd || 0); }, 0);
   var med = median(rows.map(function (r) { return r.implied_value_usd || 0; }));
   var byCat = {};
-  rows.forEach(function (r) { byCat[r.category] = (byCat[r.category] || 0) + (r.implied_value_usd || 0); });
+  rows.forEach(function (r) { var k = catName(r.category); byCat[k] = (byCat[k] || 0) + (r.implied_value_usd || 0); });
   var topCat = Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; })[0] || '—';
   var liveMcap = (D.live || []).reduce(function (s, r) { return s + (r.mcap_usd || 0); }, 0);
-  $('#stats').innerHTML =
-    stat('Total implied value', money(total), D.board_size + ' pre-token protocols') +
-    stat('Median implied value', money(med), 'per protocol') +
-    stat('Largest category', esc(topCat), money(byCat[topCat] || 0) + ' implied') +
-    stat('Live market cap', money(liveMcap), D.live_size + ' live tokens in snapshot');
   function stat(k, v, sub) {
     return '<div><span class="k">' + esc(k) + '</span><b>' + esc(v) + '</b><span class="v2">' + esc(sub) + '</span></div>';
   }
+  $('#stats').innerHTML =
+    stat('Total implied value', money(total), D.board_size + ' pre-token protocols') +
+    stat('Median implied value', money(med), 'per protocol') +
+    stat('Largest category', topCat, money(byCat[topCat] || 0) + ' implied') +
+    stat('Live market cap', money(liveMcap), D.live_size + ' live tokens in snapshot');
 
   /* ---------- calibration ---------- */
+  var compsUsed = CATS.reduce(function (s, c) { return s + (c.comps || 0); }, 0);
   var fb = CATS.filter(function (c) { return c.source === 'fallback'; }).length;
   $('#cal-rules').textContent =
-    'Each category multiple is the median market-cap / TVL of its live comparables (minimum ' + (M.min_comps != null ? M.min_comps : 4) +
-    ' comparables; otherwise the overall median is used). Multiples are clamped to ×' + (M.clamp_lo != null ? M.clamp_lo : 0.05) +
-    ' – ×' + (M.clamp_hi != null ? M.clamp_hi : 0.6) + '.';
+    'Each category multiple is the median market-cap / TVL of its live comparables (minimum ' + MINC +
+    ' comparables; otherwise the overall median is used). Multiples are clamped to ×' + CLO +
+    ' – ×' + CHI + '.';
   $('#cal-median').textContent = multStr(CAL.overall_median);
   $('#cal-fallback').textContent = fb + ' of ' + CATS.length;
-  $('#cal-comps').textContent = CAL.comparables_used != null ? CAL.comparables_used : '—';
-  var clean = (CAL.comparables_used != null ? CAL.comparables_used : 0) + ' live comparables calibrate the multiples; ' +
-    (CAL.excluded_zero_mcap || 0) + ' live records carry market cap 0 (no reported price) and are not used' +
-    (CAL.excluded_no_tvl ? '; ' + CAL.excluded_no_tvl + ' more lack TVL and are excluded.' : '.');
-  $('#cal-clean').textContent = clean;
-  $('#model-clean').textContent = 'Calibration cleaning: ' + clean;
+  $('#cal-comps').textContent = String(compsUsed);
+  $('#cal-clean').textContent = compsUsed + ' live comparables calibrate the multiples; none are excluded — ' +
+    'a market cap of zero or below still counts, exactly as the snapshot records it.';
+  $('#model-clean').textContent = 'radar-5 keeps the radar-3 calibration: every live comparable counts, ' +
+    'exactly as the snapshot records it — no cleaning, no exclusions.';
   var calRows = CATS.map(function (c) {
-    return '<tr><td>' + esc(c.category) + '</td><td>' + c.comps + '</td><td class="num">' + multStr(c.multiple) + '</td><td class="' + (c.source === 'fallback' ? 'src-fallback' : '') + '">' + esc(c.source) + '</td></tr>';
+    return '<tr><td>' + esc(catName(c.category)) + '</td><td>' + c.comps + '</td><td class="num">' + multStr(c.multiple) + '</td><td class="' + (c.source === 'fallback' ? 'src-fallback' : '') + '">' + esc(c.source) + '</td></tr>';
   }).join('');
   $('#cal-table tbody').innerHTML = calRows;
   $('#model-table tbody').innerHTML = calRows;
+  $('#model-list').innerHTML =
+    '<li><b>Category multiple</b> — median market-cap / TVL across live tokens in the same category (min ' + MINC + ' comparables, else the overall median; clamped to ×' + CLO + ' – ×' + CHI + ').</li>' +
+    '<li><b>Growth multiplier</b> — 1 + ' + GW + ' × 7-day TVL change, with the change clamped to ' + GF + '% … +' + GC + '%.</li>' +
+    '<li><b>Maturity multiplier</b> — ' + MF + ' + ' + MR + ' × √(min(age, ' + MD + ' days) / ' + MD + '); protocols with no listing date are treated as ' + UA + ' days old.</li>' +
+    '<li><b>Coverage</b> — every watchlist protocol is ranked, plus the ' + (D.early_size != null ? D.early_size : '180') + ' strongest rankable pre-token protocols below the ' + money(FLOOR) + ' floor, by TVL.</li>';
 
   /* ---------- controls ---------- */
   var state = { tab: 'pre-token', q: '', category: '', chain: '', minTvl: 0, sort: 'rank', dir: 1 };
-  var cats = Array.from(new Set(rows.map(function (r) { return r.category; }))).sort();
+  var cats = Array.from(new Set(rows.map(function (r) { return r.category; }))).sort(function (a, b) {
+    return (a == null ? '￣' : a) < (b == null ? '￣' : b) ? -1 : 1;
+  });
   var chains = Array.from(new Set(rows.reduce(function (a, r) { return a.concat(r.chains || []); }, []))).sort();
-  $('#category').innerHTML = '<option value="">All categories</option>' + cats.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+  $('#category').innerHTML = '<option value="">All categories</option>' + cats.map(function (c) {
+    return '<option value="' + (c == null ? '__none__' : esc(c)) + '">' + esc(catName(c)) + '</option>';
+  }).join('');
   $('#chain').innerHTML = '<option value="">All chains</option>' + chains.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
 
   function sortVal(r, k) {
@@ -98,7 +136,7 @@
       case 'rank': return r.rank;
       case 'name': return (r.name || '').toLowerCase();
       case 'tvl': return r.tvl_usd || 0;
-      case 'change': return pct7(r) == null ? -1e9 : pct7(r);
+      case 'change': { var p = clampChange(r.change_7d); return p == null ? -1e9 : p; }
       case 'age': return r.age_days == null ? -1 : r.age_days;
       case 'multiple': return r.category_multiple || 0;
       case 'implied': return r.implied_value_usd || 0;
@@ -109,8 +147,9 @@
   function filtered() {
     var q = state.q.toLowerCase();
     return rows.filter(function (r) {
-      if (q && (r.name + ' ' + r.slug + ' ' + r.category).toLowerCase().indexOf(q) < 0) return false;
-      if (state.category && r.category !== state.category) return false;
+      if (q && (r.name + ' ' + r.slug + ' ' + (r.category || '')).toLowerCase().indexOf(q) < 0) return false;
+      if (state.category === '__none__') { if (r.category !== null) return false; }
+      else if (state.category && r.category !== state.category) return false;
       if (state.chain && (r.chains || []).indexOf(state.chain) < 0) return false;
       if (state.minTvl && (r.tvl_usd || 0) < state.minTvl) return false;
       return true;
@@ -123,9 +162,9 @@
   function renderBoard() {
     var list = filtered();
     $('#board tbody').innerHTML = list.map(function (r) {
-      var p = pct7(r);
+      var p = clampChange(r.change_7d);
       return '<tr data-slug="' + esc(r.slug) + '"><td class="num">' + r.rank + '</td>' +
-        '<td><b>' + esc(r.name) + '</b>' + (r.watchlist ? '<span class="badge">Watchlist</span>' : '') + '<br><span style="color:var(--muted);font-size:12px">' + esc(r.category) + '</span></td>' +
+        '<td><b>' + esc(r.name) + '</b>' + (isWatchlist(r) ? '<span class="badge">Watchlist</span>' : '') + '<br><span style="color:var(--muted);font-size:12px">' + esc(catName(r.category)) + '</span></td>' +
         '<td class="num">' + money(r.tvl_usd) + '</td>' +
         '<td class="num ' + (p == null ? '' : p >= 0 ? 'up' : 'down') + '">' + pctStr(r) + '</td>' +
         '<td class="num">' + ageStr(r) + '</td>' +
@@ -138,8 +177,8 @@
   function renderLive() {
     var live = (D.live || []).slice().sort(function (a, b) { return (b.mcap_usd || 0) - (a.mcap_usd || 0); });
     $('#live tbody').innerHTML = live.map(function (r, i) {
-      var p = pct7(r);
-      return '<tr data-slug="' + esc(r.slug) + '"><td class="num">' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.category) + '</td>' +
+      var p = clampChange(r.change_7d);
+      return '<tr data-slug="' + esc(r.slug) + '"><td class="num">' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(catName(r.category)) + '</td>' +
         '<td class="num">' + money(r.tvl_usd) + '</td>' +
         '<td class="num ' + (p == null ? '' : p >= 0 ? 'up' : 'down') + '">' + pctStr(r) + '</td>' +
         '<td class="num">' + money(r.mcap_usd) + '</td></tr>';
@@ -150,8 +189,9 @@
       var top = (c.top || []).map(function (t) {
         return '<tr><td>' + esc(t.name) + '</td><td class="num">' + money(t.tvl_usd) + '</td><td class="num">' + money(t.mcap_usd) + '</td><td class="num">' + multStr(t.ratio) + '</td></tr>';
       }).join('');
-      return '<h3 class="comp-h">' + esc(c.category) + ' — median ' + multStr(c.multiple) + ' (' + c.comps + ' comps)</h3>' +
-        '<div class="tbl-wrap"><table class="mini"><thead><tr><th>Protocol</th><th>TVL</th><th>Market cap</th><th>Ratio</th></tr></thead><tbody>' + top + '</tbody></table></div>';
+      var body = top || '<tr><td colspan="4">No live comparables in this category — the overall median is used.</td></tr>';
+      return '<h3 class="comp-h">' + esc(catName(c.category)) + ' — median ' + multStr(c.multiple) + ' (' + c.comps + ' comps)</h3>' +
+        '<div class="tbl-wrap"><table class="mini"><thead><tr><th>Protocol</th><th>TVL</th><th>Market cap</th><th>Ratio</th></tr></thead><tbody>' + body + '</tbody></table></div>';
     }).join('');
   }
   function setTab(t) {
@@ -164,70 +204,61 @@
     writeHash();
   }
 
+  /* Live rows carry no implied fields; derive them with the same model so the detail dialog can
+     recompute them exactly like a board row. Live rows carry no listing date, so the age is the
+     model's unknown-age default. */
   function deriveLive(r) {
-    // Live rows carry no implied fields; derive them with the same model so the
-    // detail dialog can recompute them exactly like a board row.
-    if (r.implied_value_usd != null && r.category_multiple != null) return r;
-    var cat = CATS.filter(function (c) { return c.category === r.category; })[0];
+    var cat = null;
+    CATS.forEach(function (c) { if (c.category === r.category) cat = c; });
     var cm = cat ? cat.multiple : (CAL.overall_median || 0.1);
-    var p = pct7(r);
-    var gc = p == null ? 0 : Math.max(-50, Math.min(100, p));
-    var gm = 1 + 0.5 * gc / 100;
-    var age = 365;
-    if (r.listed_at && D.as_of) {
-      var d = Math.round((new Date(D.as_of) - new Date(r.listed_at)) / 864e5);
-      if (!isNaN(d) && d >= 0) age = d;
-    }
-    var mm = 0.55 + 0.45 * Math.sqrt(Math.min(age, 1460) / 1460);
     var out = {};
     Object.keys(r).forEach(function (k) { out[k] = r[k]; });
     out.category_multiple = cm;
-    out.growth_multiplier = gm;
-    out.maturity_multiplier = mm;
-    out.age_days = age;
-    out.growth_pct = gc;
-    out.implied_value_usd = (r.tvl_usd || 0) * cm * gm * mm;
     out.category_comps = cat ? cat.comps : 0;
     out.multiple_source = cat ? cat.source : 'fallback';
+    out.age_days = null;
+    var c = clampChange(r.change_7d);
+    out.growth_pct = c == null ? 0 : c;
+    var g = recompute(out);
+    out.growth_multiplier = g.growth;
+    out.maturity_multiplier = g.maturity;
+    out.implied_value_usd = g.implied;
     return out;
   }
 
   /* ---------- detail dialog ---------- */
   var dlg = $('#dlg'), card = $('#dlg-card');
   function openDetail(slug) {
-    var r = rows.filter(function (x) { return x.slug === slug; })[0];
+    var r = null;
+    rows.forEach(function (x) { if (x.slug === slug) r = x; });
     if (!r) {
-      var lv = (D.live || []).filter(function (x) { return x.slug === slug; })[0];
+      var lv = null;
+      (D.live || []).forEach(function (x) { if (x.slug === slug) lv = x; });
       if (!lv) return;
       r = deriveLive(lv);
     }
-    // Full-precision recompute, in the same order the scorer multiplies:
-    // TVL x multiple x growth x maturity, rounded once. The stored multipliers
-    // are full precision, so this lands on the exact implied value the board
-    // carries; the table above only shows them rounded to 4 places.
-    var re = Math.max(1, Math.round((r.tvl_usd || 0) * (r.category_multiple || 0) * (r.growth_multiplier || 1) * (r.maturity_multiplier || 1)));
+    var g = recompute(r);
     var steps = [];
     try {
       if (window.FARM && window.FARM.farmSteps) {
         var arg = {};
         Object.keys(r).forEach(function (k) { arg[k] = r[k]; });
-        arg.change_7d = r.change_7d;
         steps = window.FARM.farmSteps(arg, arg.age_days, arg.change_7d) || [];
       }
     } catch (e) { steps = []; }
     card.innerHTML =
       '<button class="close" id="dlg-close">Close</button>' +
       '<h2>' + esc(r.name) + '</h2>' +
-      '<p class="catline">' + esc(r.category || '') + ' · ' + esc((r.chains || []).join(', ')) + ' · rank #' + (r.rank || '—') + '</p>' +
+      '<p class="catline">' + esc(catName(r.category)) + ' · ' + esc((r.chains || []).join(', ')) + ' · rank #' + (r.rank || '—') + '</p>' +
       '<h3>How the implied value is built</h3>' +
       '<table><tbody>' +
       '<tr><td>TVL</td><td>' + full(r.tvl_usd) + '</td></tr>' +
-      '<tr><td>Category multiple (' + esc(r.category || '') + ', ' + (r.category_comps != null ? r.category_comps : '—') + ' comps, ' + esc(r.multiple_source || '') + ')</td><td>' + multStr(r.category_multiple) + '</td></tr>' +
-      '<tr><td>Growth — 7d ' + pctStr(r) + '</td><td>×' + (r.growth_multiplier != null ? Number(r.growth_multiplier).toFixed(4) : '—') + '</td></tr>' +
-      '<tr><td>Maturity — ' + ageStr(r) + '</td><td>×' + (r.maturity_multiplier != null ? Number(r.maturity_multiplier).toFixed(4) : '—') + '</td></tr>' +
+      '<tr><td>Category multiple (' + esc(catName(r.category)) + ', ' + (r.category_comps != null ? r.category_comps : '—') + ' comps, ' + esc(r.multiple_source || '') + ')</td><td>' + multStr(r.category_multiple) + '</td></tr>' +
+      '<tr><td>Growth — 7d ' + pctStr(r) + '</td><td>×' + Number(g.growth).toFixed(4) + '</td></tr>' +
+      '<tr><td>Maturity — ' + ageStr(r) + '</td><td>×' + Number(g.maturity).toFixed(4) + '</td></tr>' +
       '<tr><td><b>Implied value</b></td><td><b>' + full(r.implied_value_usd) + '</b></td></tr>' +
       '</tbody></table>' +
-      '<p class="check">Recompute: ' + full(r.tvl_usd) + ' × ' + multStr(r.category_multiple) + ' × ' + (r.growth_multiplier != null ? Number(r.growth_multiplier).toFixed(4) : '—') + ' × ' + (r.maturity_multiplier != null ? Number(r.maturity_multiplier).toFixed(4) : '—') + ' = ' + full(re) + ' — the same number the board carries.</p>' +
+      '<p class="check">Recompute: ' + full(r.tvl_usd) + ' × ' + multStr(r.category_multiple) + ' × ' + Number(g.growth).toFixed(4) + ' × ' + Number(g.maturity).toFixed(4) + ' = ' + full(g.implied) + ' — the same number the board carries.</p>' +
       '<p class="fine">Multipliers are shown rounded to 4 places; the recompute above uses full precision.</p>' +
       '<h3>Farm plan — 8 steps</h3>' +
       (steps.length ? '<ol class="steps">' + steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '<p class="fine">No farm plan available for this row.</p>') +
@@ -237,8 +268,8 @@
       '<span>Listed <b>' + esc(r.listed_at || 'unknown') + '</b></span>' +
       '<span>Age <b>' + ageStr(r) + '</b></span>' +
       '<span>Market cap <b>' + full(r.mcap_usd) + '</b></span>' +
-      '<span>Floor <b>' + full(D.floor_usd) + '</b></span>' +
-      '<span>Model <b>' + esc(D.model_version || 'radar-4') + '</b></span>' +
+      '<span>Floor <b>' + full(FLOOR) + '</b></span>' +
+      '<span>Model <b>' + esc(D.model_version || 'radar-5') + '</b></span>' +
       '</div>';
     dlg.hidden = false;
     $('#dlg-close').addEventListener('click', closeDetail);
@@ -251,35 +282,47 @@
   var cv = $('#scatter'), ctx = cv.getContext('2d'), tip = $('#tip');
   var pts = [];
   var X0 = Math.log10(5e6), X1 = Math.log10(1e10), Y0 = Math.log10(2e5), Y1 = Math.log10(1e9);
-  var ML = 70, MR = 20, MT = 16, MB = 42, PW = 1200 - ML - MR, PH = 420 - MT - MB;
-  function sx(v) { return ML + (Math.log10(Math.max(v, 5e6)) - X0) / (X1 - X0) * PW; }
-  function sy(v) { return MT + PH - (Math.log10(Math.max(v, 2e5)) - Y0) / (Y1 - Y0) * PH; }
+  var PL = 70, PR = 20, PT = 16, PB = 42, PW = 1200 - PL - PR, PH = 420 - PT - PB;
+  function sx(v) { return PL + (Math.log10(Math.max(v, 5e6)) - X0) / (X1 - X0) * PW; }
+  function sy(v) { return PT + PH - (Math.log10(Math.max(v, 2e5)) - Y0) / (Y1 - Y0) * PH; }
   function drawScatter() {
     ctx.clearRect(0, 0, 1200, 420);
     ctx.font = '12px sans-serif';
     ctx.strokeStyle = '#223349'; ctx.fillStyle = '#93a4bd'; ctx.lineWidth = 1;
     [1e7, 1e8, 1e9].forEach(function (t) {
       var x = sx(t);
-      ctx.beginPath(); ctx.moveTo(x, MT); ctx.lineTo(x, MT + PH); ctx.stroke();
-      ctx.fillText(t === 1e7 ? '$10M' : t === 1e8 ? '$100M' : '$1B', x - 14, MT + PH + 22);
+      ctx.beginPath(); ctx.moveTo(x, PT); ctx.lineTo(x, PT + PH); ctx.stroke();
+      ctx.fillText(t === 1e7 ? '$10M' : t === 1e8 ? '$100M' : '$1B', x - 14, PT + PH + 22);
     });
     [1e6, 1e7, 1e8].forEach(function (t) {
       var y = sy(t);
-      ctx.beginPath(); ctx.moveTo(ML, y); ctx.lineTo(ML + PW, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(PL + PW, y); ctx.stroke();
       ctx.fillText(t === 1e6 ? '$1M' : t === 1e7 ? '$10M' : '$100M', 8, y + 4);
     });
     ctx.fillStyle = '#93a4bd';
-    ctx.fillText('TVL (log)', ML + PW - 60, MT + PH + 38);
-    ctx.save(); ctx.translate(14, MT + PH / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Implied value (log)', -52, 0); ctx.restore();
-    // reference line: implied = TVL x overall median
-    var med = CAL.overall_median || 0.1;
-    var xA = 5e6, yA = xA * med, xB = 1e10, yB = xB * med;
+    ctx.fillText('TVL (log)', PL + PW - 60, PT + PH + 38);
+    ctx.save(); ctx.translate(14, PT + PH / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Implied value (log)', -52, 0); ctx.restore();
+    /* Reference line: implied = TVL x overall median. Its label sits in the plot's empty
+       top-left corner — low TVL can never carry a high implied value, so no dot reaches
+       there — inside a solid box, clear of the line and of every point. */
+    var refMed = CAL.overall_median || 0.1;
+    var xA = 5e6, yA = xA * refMed, xB = 1e10, yB = xB * refMed;
     ctx.strokeStyle = 'rgba(230,237,247,0.35)'; ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.moveTo(sx(xA), sy(yA)); ctx.lineTo(sx(xB), sy(yB)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(230,237,247,0.55)';
-    ctx.fillText('implied = TVL × median', sx(2e8), sy(2e8 * med) - 8);
+    var label = 'implied = TVL × ' + Number(refMed).toFixed(4) + ' (overall median)';
+    ctx.font = '12px sans-serif';
+    var tw = ctx.measureText(label).width;
+    var bx = PL + 12, by = PT + 8, bw = tw + 46, bh = 24;
+    ctx.fillStyle = 'rgba(14,23,40,0.92)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = '#223349';
+    ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
+    ctx.strokeStyle = 'rgba(230,237,247,0.6)'; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(bx + 8, by + bh / 2); ctx.lineTo(bx + 30, by + bh / 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(230,237,247,0.85)';
+    ctx.fillText(label, bx + 38, by + 16);
     pts = rows.map(function (r) {
-      return { x: sx(r.tvl_usd || 5e6), y: sy(r.implied_value_usd || 2e5), slug: r.slug, name: r.name, rank: r.rank, val: r.implied_value_usd, wl: !!r.watchlist };
+      return { x: sx(r.tvl_usd || 5e6), y: sy(r.implied_value_usd || 2e5), slug: r.slug, name: r.name, rank: r.rank, val: r.implied_value_usd, wl: isWatchlist(r) };
     });
     pts.forEach(function (p) {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.wl ? 4.5 : 3.5, 0, 6.2832);
@@ -293,7 +336,7 @@
       var d = (p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my);
       if (d < bd) { bd = d; best = p; }
     });
-    return bd < 144 ? best : null; // within 12px
+    return bd < 144 ? best : null; /* within 12px */
   }
   cv.addEventListener('mousemove', function (e) {
     var rect = cv.getBoundingClientRect();

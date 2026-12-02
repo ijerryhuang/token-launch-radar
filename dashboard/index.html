@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Token Launch Radar — radar-4</title>
+<title>Token Launch Radar — radar-5</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
   <dl class="meta">
     <div><dt>Snapshot</dt><dd id="m-asof">—</dd></div>
     <div><dt>Source</dt><dd id="m-source">—</dd></div>
-    <div><dt>Model</dt><dd id="m-model">radar-4</dd></div>
+    <div><dt>Model</dt><dd id="m-model">radar-5</dd></div>
     <div><dt>Coverage</dt><dd id="m-cov">—</dd></div>
   </dl>
 </header>
@@ -47,7 +47,7 @@
       <canvas id="scatter" width="1200" height="420"></canvas>
       <div id="tip" class="tip" hidden></div>
     </div>
-    <p class="fine">Each dot is one pre-token protocol; the closer to the top right, the higher both TVL and implied value. Amber = watchlist, cyan = early. The faint line marks implied = TVL × overall median multiple. Hover a dot for its name; click it to open the detail.</p>
+    <p class="fine">Each dot is one pre-token protocol; the closer to the top right, the higher both TVL and implied value. Amber = watchlist, cyan = early. The dashed line marks implied = TVL × overall median multiple. Hover a dot for its name; click it to open the detail.</p>
   </section>
 
   <section class="controls" id="controls">
@@ -103,12 +103,7 @@
   <section class="panel" id="model">
     <h2>How implied value is computed</h2>
     <p class="formula">Implied value = TVL × category multiple × growth multiplier × maturity multiplier</p>
-    <ul class="model-list">
-      <li><b>Category multiple</b> — median market-cap / TVL across live tokens in the same category (min 4 comparables, else the overall median; clamped to the range above).</li>
-      <li><b>Growth multiplier</b> — 1 + 0.5 × 7-day TVL change, with the change clamped to −50% … +100%.</li>
-      <li><b>Maturity multiplier</b> — 0.55 + 0.45 × √(min(age, 1460 days) / 1460); protocols with no listing date are treated as 365 days old.</li>
-      <li><b>Floor</b> — only protocols with TVL at or above the snapshot floor are ranked.</li>
-    </ul>
+    <ul class="model-list" id="model-list"></ul>
     <p class="fine" id="model-clean"></p>
     <div class="tbl-wrap"><table class="mini" id="model-table">
       <thead><tr><th>Category</th><th>Comps</th><th>Multiple</th><th>Source</th></tr></thead>
@@ -116,7 +111,7 @@
     </table></div>
   </section>
 </main>
-<footer><p>Token Launch Radar · model radar-4 · snapshot data as labelled above. Implied values are estimates from public multiples, not investment advice.</p></footer>
+<footer><p>Token Launch Radar · model radar-5 · snapshot data as labelled above. Implied values are estimates from public multiples, not investment advice.</p></footer>
 
 <div class="dlg" id="dlg" hidden><div class="dlg-card" id="dlg-card" role="dialog" aria-modal="true"></div></div>
 <script src="../data.js"></script>

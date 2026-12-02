@@ -5,6 +5,11 @@
 // on the board records no token, so the plan watches the protocol's own points page for a claim
 // instead of naming anything to claim.
 //
+// Gas is one number everywhere in the plan, per chain: ETH $9, L2 $1.25, Solana $0.05, anything
+// else $3 a transaction. The weekly step's gas and the final ledger step's total gas use that same
+// figure, so the two never disagree (an earlier version wrote a flat "about $2 of gas a week"
+// in the weekly step while the ledger totalled a different per-chain figure).
+//
 // One module for both sides: Node imports it through module.exports, the dashboard page reads it
 // off window.FARM. No imports, no network, no state.
 
@@ -37,15 +42,7 @@
     return 30;
   }
 
-  /** The gas note for one setup transaction on a chain, in the words the step's cost uses. */
-  function gasNoteFor(chain) {
-    if (chain === 'Ethereum') return 'about $6-12 of gas on Ethereum';
-    if (chain === 'Arbitrum' || chain === 'Optimism' || chain === 'Base') return 'about $0.50-2 of gas on ' + chain;
-    if (chain === 'Solana') return 'a few cents of SOL in gas on Solana';
-    return 'a few dollars of gas on ' + chain;
-  }
-
-  /** One transaction's gas in dollars on a chain, for the plan total. */
+  /** One transaction's gas in dollars on a chain: the plan's single gas figure. */
   function gasPerTx(chain) {
     if (chain === 'Ethereum') return 9;
     if (chain === 'Arbitrum' || chain === 'Optimism' || chain === 'Base') return 1.25;
@@ -56,6 +53,11 @@
   /** A dollar amount without trailing zeroes: 45, 12.5, 0.45. */
   function money(n) {
     return String(Math.round(n * 100) / 100);
+  }
+
+  /** The gas note for one transaction on a chain, in the same dollars the ledger totals. */
+  function gasNoteFor(chain) {
+    return 'about $' + money(gasPerTx(chain)) + ' of gas on ' + chain;
   }
 
   /**
@@ -170,6 +172,10 @@
    * step ("<action> Cost: <cost>. Time: <time>."). The plan is derived from the protocol's own
    * record (category, chains, TVL, age, 7-day TVL change), never from a hand-written list of names.
    *
+   * Gas: every step that spends gas prices one transaction at gasPerTx(chain), and the final
+   * ledger step totals (setup + on-ramp + one transaction per week of the hold) at that same
+   * figure, so the weekly step and the ledger always agree.
+   *
    * @param {object} p the protocol's snapshot entry (or a board row: slug, name, category, chains,
    *   tvl_usd, change_7d, age_days are what the plan reads)
    * @param {number|null} [age] the protocol's age in days; when omitted, the record's age_days is
@@ -192,7 +198,8 @@
       : 'Before you withdraw, open ' + p.name + "'s own points page for its " + category + ' program on ' + chain + ' and claim only from the official link it publishes. The protocol records no token yet, so never pay to claim.';
     var weekly = Math.ceil(hold / 7);
     var txs = 1 + 1 + weekly;
-    var totalGas = txs * gasPerTx(chain);
+    var perTx = gasPerTx(chain);
+    var totalGas = txs * perTx;
     var steps = [
       {
         text: 'Use a fresh wallet that holds only the funds you plan to farm, and write its seed phrase on paper and keep it offline.',
@@ -211,7 +218,7 @@
       },
       {
         text: weeklyFor(p, change7d === undefined ? (typeof p.change_7d === 'number' ? p.change_7d : null) : change7d),
-        cost: 'about $2 of gas a week',
+        cost: 'about $' + money(perTx) + ' of gas a week',
         time: '10 minutes a week',
       },
       {

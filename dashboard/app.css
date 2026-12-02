@@ -33,7 +33,7 @@ th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white
 thead th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 tbody tr{cursor:pointer}
 tbody tr:hover{background:#16263f}
-td.num,th.num{text-align:right}
+td.num{text-align:right}
 .num{font-variant-numeric:tabular-nums}
 .up{color:var(--green)}.down{color:var(--red)}
 .mini tbody tr{cursor:default}
