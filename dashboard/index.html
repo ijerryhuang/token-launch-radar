@@ -1,183 +1,124 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — pre-token protocols ranked by implied value</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token Launch Radar — radar-4</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<a class="skip" href="#board-wrap">Skip to the board</a>
 <header class="top">
-  <div class="brand">
-    <span class="radar-dot" aria-hidden="true"></span>
-    <div>
-      <p class="brand-name">TOKEN RADAR</p>
-      <p class="brand-sub">Pre-token protocols, ranked by implied value</p>
-    </div>
-  </div>
-  <dl class="top-meta">
-    <div><dt>Snapshot</dt><dd id="meta-date">—</dd></div>
-    <div><dt>Source</dt><dd>DefiLlama protocol index</dd></div>
-    <div><dt>Model</dt><dd id="meta-model">—</dd></div>
-    <div><dt>Coverage</dt><dd id="meta-cover">—</dd></div>
+  <div class="brand"><span class="dot"></span><div>
+    <h1>Token Launch Radar</h1>
+    <p class="sub">Which pre-token protocols would be worth how much — if they launched a token tomorrow?</p>
+  </div></div>
+  <dl class="meta">
+    <div><dt>Snapshot</dt><dd id="m-asof">—</dd></div>
+    <div><dt>Source</dt><dd id="m-source">—</dd></div>
+    <div><dt>Model</dt><dd id="m-model">radar-4</dd></div>
+    <div><dt>Coverage</dt><dd id="m-cov">—</dd></div>
   </dl>
 </header>
-<main class="shell">
-  <section class="lede" aria-labelledby="lede-title">
-    <div>
-      <h1 id="lede-title">What would a token be worth if the record stayed as it is?</h1>
-      <p>Every protocol below records no token. The board ranks them by an implied value built only from
-      the snapshot&rsquo;s own figures — TVL, seven-day growth, how long the protocol has run with no
-      token on record, and a multiple calibrated from live-token protocols in the same snapshot.
-      It does not predict whether or when a token is issued. An implied value is an estimate,
-      never a price.</p>
-    </div>
-    <dl class="stats" aria-label="Board totals">
-      <div class="stat"><dt>Total implied value</dt><dd class="num" id="stat-total">—</dd></div>
-      <div class="stat"><dt>Median implied value</dt><dd class="num" id="stat-median">—</dd></div>
-      <div class="stat"><dt>Largest category</dt><dd class="num" id="stat-cat">—</dd></div>
-      <div class="stat"><dt>Live-token market cap</dt><dd class="num" id="stat-live">—</dd></div>
-    </dl>
+<main>
+  <section class="lede panel">
+    <p class="lede-text">Most pre-token protocols are priced on vibes. This board prices them on the only public yardstick that exists: what the market already pays, per dollar of TVL, for live tokens in the same category — adjusted for growth and for how long the protocol has survived.</p>
+    <div class="stats" id="stats"></div>
   </section>
 
-  <section class="panel calib" id="calibration" aria-labelledby="cal-title">
-    <div class="calib-head">
-      <div>
-        <h2 id="cal-title">Calibration — multiples from live-token comparables</h2>
-        <p class="rule" id="cal-rule">—</p>
-      </div>
-      <dl class="calib-stats" aria-label="Calibration totals">
-        <div class="calib-stat"><dt>Overall median mcap/TVL</dt><dd class="num" id="cal-median">—</dd></div>
-        <div class="calib-stat"><dt>Categories with own multiple</dt><dd class="num" id="cal-own">—</dd></div>
-        <div class="calib-stat"><dt>Live comparables used</dt><dd class="num" id="cal-comps">—</dd></div>
-      </dl>
+  <section class="panel" id="calibration">
+    <h2>Calibration — where the multiples come from</h2>
+    <p class="rules" id="cal-rules"></p>
+    <div class="cal-grid">
+      <div><span class="k">Overall median multiple</span><b id="cal-median">—</b></div>
+      <div><span class="k">Categories on fallback</span><b id="cal-fallback">—</b></div>
+      <div><span class="k">Live comparables used</span><b id="cal-comps">—</b></div>
     </div>
-    <div class="table-wrap"><table id="cal-top-table">
-      <caption>Each category below earned its own multiple from its live-token comparables. Every other category uses the overall median.</caption>
-      <thead><tr><th scope="col">Category</th><th scope="col">Live comparables</th><th scope="col">Multiple</th><th scope="col">Source</th></tr></thead>
-      <tbody id="cal-top-rows"></tbody>
+    <p class="fine" id="cal-clean"></p>
+    <div class="tbl-wrap"><table class="mini" id="cal-table">
+      <thead><tr><th>Category</th><th>Comps</th><th>Multiple</th><th>Source</th></tr></thead>
+      <tbody></tbody>
     </table></div>
-    <p class="fine" id="cal-fallback-note">—</p>
+    <p class="fine">Fallback: a category with fewer than 4 live comparables uses the overall median multiple instead of its own noisy median. Multiples are clamped to the range shown above.</p>
   </section>
 
-  <section class="controls" aria-label="Board controls">
-    <div class="field">
-      <label for="q">Search</label>
-      <input type="search" id="q" placeholder="Name, slug, category or chain" autocomplete="off" aria-label="Search by name, slug, category or chain">
+  <section class="panel" id="distribution">
+    <h2>Distribution — TVL vs implied value</h2>
+    <div class="scatter-wrap">
+      <canvas id="scatter" width="1200" height="420"></canvas>
+      <div id="tip" class="tip" hidden></div>
     </div>
-    <div class="field">
-      <label for="category">Category</label>
-      <select id="category" aria-label="Filter by category"></select>
-    </div>
-    <div class="field">
-      <label for="chain">Chain</label>
-      <select id="chain" aria-label="Filter by chain"></select>
-    </div>
-    <div class="field">
-      <label for="min-tvl">Min TVL</label>
-      <select id="min-tvl" aria-label="Filter by minimum TVL">
-        <option value="0">Any TVL</option>
-        <option value="50000000">$50M and up</option>
-        <option value="100000000">$100M and up</option>
-        <option value="250000000">$250M and up</option>
-        <option value="500000000">$500M and up</option>
-        <option value="1000000000">$1B and up</option>
-      </select>
-    </div>
-    <div class="field">
-      <span class="field-label" id="tab-label">Token status</span>
-      <div class="tabs" role="group" aria-labelledby="tab-label">
-        <button type="button" id="tab-pre" aria-pressed="true">Pre-token</button>
-        <button type="button" id="tab-live" aria-pressed="false">Live token</button>
-      </div>
-    </div>
-    <p class="count" id="count" aria-live="polite">—</p>
+    <p class="fine">Each dot is one pre-token protocol; the closer to the top right, the higher both TVL and implied value. Amber = watchlist, cyan = early. The faint line marks implied = TVL × overall median multiple. Hover a dot for its name; click it to open the detail.</p>
   </section>
 
-  <div id="board-wrap" tabindex="-1">
-    <section class="panel" id="pre-panel" aria-label="Pre-token board">
-      <div class="table-wrap">
-        <table id="board-table">
-          <caption>Pre-token protocols, strongest implied value first. Open a row for its model arithmetic and farm plan.</caption>
-          <thead><tr>
-            <th scope="col"><button type="button" data-sort="implied">Rank <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="name">Protocol <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="tvl">TVL <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="growth">7d <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="age">Age, no token <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="implied">Implied value <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col">Token</th>
-          </tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel" id="live-panel" hidden aria-label="Live-token protocols">
-      <p class="live-note">These protocols already trade — the market cap below is the market&rsquo;s own
-      value, not a model. They are set aside from the pre-token ranking and shown for contrast.</p>
-      <div class="table-wrap">
-        <table id="live-table">
-          <caption>Live-token protocols by market cap. Not ranked by implied value.</caption>
-          <thead><tr>
-            <th scope="col"><button type="button" data-sort="mcap">Live # <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="name">Protocol <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="tvl">TVL <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="growth">7d <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col"><button type="button" data-sort="mcap">Market cap <span class="ind" aria-hidden="true"></span></button></th>
-            <th scope="col">Token</th>
-          </tr></thead>
-          <tbody id="live-rows"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <div class="empty" id="empty" hidden>
-      <h2>No protocol matches that filter</h2>
-      <p>Clear the search or widen the category, chain or TVL filter to see the board again.</p>
-      <button type="button" class="button" id="clear-filters">Clear filters</button>
+  <section class="controls" id="controls">
+    <input id="q" type="search" placeholder="Search protocol…" aria-label="Search protocols">
+    <select id="category" aria-label="Category"><option value="">All categories</option></select>
+    <select id="chain" aria-label="Chain"><option value="">All chains</option></select>
+    <select id="minTvl" aria-label="Minimum TVL">
+      <option value="0">Min TVL: any</option>
+      <option value="10000000">$10M+</option>
+      <option value="50000000">$50M+</option>
+      <option value="100000000">$100M+</option>
+      <option value="500000000">$500M+</option>
+      <option value="1000000000">$1B+</option>
+    </select>
+    <div class="tabs">
+      <button id="tab-pre" data-tab="pre-token" class="on">Pre-token</button>
+      <button id="tab-live" data-tab="live-token">Live tokens</button>
     </div>
-  </div>
+    <p class="count" id="count"></p>
+  </section>
 
-  <section class="panel comps" id="comparables" aria-labelledby="comps-title">
-    <h2 id="comps-title">Live comparables behind the multiples</h2>
-    <p>The multiple for a category is the median mcap/TVL of <em>all</em> its live-token comparables, not just
-    the three shown — these are the three largest by market cap in each calibrated category, so the median
-    can be spot-checked against the snapshot. A ratio far from the median is a real comparable, not a
-    mistake: the median is what keeps one outlier from moving the multiple.</p>
-    <div class="table-wrap"><table id="comps-table">
-      <caption>Largest live-token comparables per calibrated category, with their mcap/TVL ratio.</caption>
-      <thead><tr><th scope="col">Category</th><th scope="col">Protocol</th><th scope="col">Market cap</th><th scope="col">TVL</th><th scope="col">mcap / TVL</th></tr></thead>
-      <tbody id="comps-rows"></tbody>
+  <section class="panel" id="board-sec">
+    <h2>Pre-token board</h2>
+    <div class="tbl-wrap"><table id="board">
+      <thead><tr>
+        <th><button data-sort="rank">Rank</button></th>
+        <th><button data-sort="name">Protocol</button></th>
+        <th><button data-sort="tvl">TVL</button></th>
+        <th><button data-sort="change">7d</button></th>
+        <th><button data-sort="age">Age</button></th>
+        <th><button data-sort="multiple">Multiple</button></th>
+        <th><button data-sort="implied">Implied value</button></th>
+        <th><button data-sort="token">Token</button></th>
+      </tr></thead>
+      <tbody></tbody>
     </table></div>
   </section>
 
-  <section class="panel model" aria-labelledby="model-title">
-    <h2 id="model-title">How implied value is computed</h2>
-    <p class="formula" id="formula">—</p>
-    <p>The multiple is calibrated from the snapshot itself: for every live-token protocol the ratio of
-    market cap to TVL is taken, and each category&rsquo;s multiple is the median of its own ratios when it
-    has at least four live comparables, clamped to 0.05–0.60; categories with fewer fall back to the
-    overall median. TVL and seven-day growth come from the snapshot. Age is the time since the protocol
-    was first listed — the best record of how long it has run with no token on record; a protocol with
-    no listing date is scored at the model&rsquo;s unknown-age value. The same function scores every row:
-    no protocol name is special-cased and no row is hand-picked. The watchlist is the floor, never the
-    ceiling — the board also carries pre-token protocols below the watchlist floor, found by TVL. What
-    the model does not claim: it does not predict whether or when a token is issued, it is not a price,
-    and &ldquo;records no token&rdquo; means only that the snapshot&rsquo;s record carries none — a protocol may
-    still have a token its record does not carry.</p>
-    <h3>Calibration — multiples from live-token comparables</h3>
-    <div class="table-wrap"><table id="cal-table">
-      <caption>Per-category multiple, comparable count and source. Fallback means the overall median was used.</caption>
-      <thead><tr><th scope="col">Category</th><th scope="col">Comparables</th><th scope="col">Multiple</th><th scope="col">Source</th></tr></thead>
-      <tbody id="cal-rows"></tbody>
+  <section class="panel" id="live-sec" hidden>
+    <h2>Live tokens</h2>
+    <div class="tbl-wrap"><table id="live">
+      <thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>TVL</th><th>7d</th><th>Market cap</th></tr></thead>
+      <tbody></tbody>
     </table></div>
-    <p class="fine">Renders offline from the snapshot data file. No network, no fetch, no outside fonts.</p>
+  </section>
+
+  <section class="panel" id="comps">
+    <h2>Live comparables by category</h2>
+    <p class="fine">The three largest live tokens per category — the protocols each multiple is built from.</p>
+    <div id="comp-tables"></div>
+  </section>
+
+  <section class="panel" id="model">
+    <h2>How implied value is computed</h2>
+    <p class="formula">Implied value = TVL × category multiple × growth multiplier × maturity multiplier</p>
+    <ul class="model-list">
+      <li><b>Category multiple</b> — median market-cap / TVL across live tokens in the same category (min 4 comparables, else the overall median; clamped to the range above).</li>
+      <li><b>Growth multiplier</b> — 1 + 0.5 × 7-day TVL change, with the change clamped to −50% … +100%.</li>
+      <li><b>Maturity multiplier</b> — 0.55 + 0.45 × √(min(age, 1460 days) / 1460); protocols with no listing date are treated as 365 days old.</li>
+      <li><b>Floor</b> — only protocols with TVL at or above the snapshot floor are ranked.</li>
+    </ul>
+    <p class="fine" id="model-clean"></p>
+    <div class="tbl-wrap"><table class="mini" id="model-table">
+      <thead><tr><th>Category</th><th>Comps</th><th>Multiple</th><th>Source</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
   </section>
 </main>
-<dialog class="detail" id="detail" aria-labelledby="detail-title"></dialog>
-<noscript><p class="noscript">This board needs JavaScript: it renders from the snapshot data file beside it.</p></noscript>
+<footer><p>Token Launch Radar · model radar-4 · snapshot data as labelled above. Implied values are estimates from public multiples, not investment advice.</p></footer>
+
+<div class="dlg" id="dlg" hidden><div class="dlg-card" id="dlg-card" role="dialog" aria-modal="true"></div></div>
 <script src="../data.js"></script>
 <script src="farm.js"></script>
 <script src="app.js"></script>
