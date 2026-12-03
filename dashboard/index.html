@@ -1,134 +1,15 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Launch Radar — radar-7</title>
+<title>Token Launch Radar — pre-token protocols ranked by implied value</title>
 <link rel="stylesheet" href="app.css">
-<script src="../data.js"></script>
 </head>
 <body>
-<header class="top">
-  <div class="top-inner">
-    <div>
-      <h1>Token Launch Radar</h1>
-      <p class="sub">Pre-token protocols, ranked by an implied value fitted from the snapshot itself. Model <strong>radar-7</strong> · snapshot <span id="asof">—</span> · source <span id="src">—</span> · floor <span id="floor">—</span></p>
-    </div>
-    <div class="top-badge" id="topbadge">—</div>
-  </div>
-</header>
-
-<main>
-  <section class="panel" id="ledger-panel" aria-label="Ledger">
-    <div class="panel-head"><h2>Ledger — every protocol in the snapshot, in exactly one group</h2><span class="mono" id="ledger-total"></span></div>
-    <div class="ledger-bar" id="ledger-bar" role="img" aria-label="Ledger bar"></div>
-    <ul class="ledger-list" id="ledger-list"></ul>
-  </section>
-
-  <section class="panel stats" id="stats" aria-label="Statistics"></section>
-
-  <section class="panel controls" aria-label="Controls">
-    <input id="q" type="search" placeholder="Search name, slug or category…" aria-label="Search">
-    <select id="f-cat" aria-label="Category filter"><option value="">All categories</option></select>
-    <select id="f-chain" aria-label="Chain filter"><option value="">All chains</option></select>
-    <label class="min-tvl">Min TVL $ <input id="f-min-tvl" type="number" min="0" step="1000000" placeholder="0" aria-label="Minimum TVL in dollars"></label>
-    <button id="f-reset" type="button">Reset</button>
-    <span class="count mono" id="row-count"></span>
-  </section>
-
-  <nav class="tabs" aria-label="Views">
-    <button type="button" data-tab="pre-token" class="tab active">Pre-token board</button>
-    <button type="button" data-tab="live-token" class="tab">Live token</button>
-    <button type="button" data-tab="model" class="tab">The model</button>
-  </nav>
-
-  <section class="panel view" id="view-pre-token">
-    <div class="table-wrap">
-      <table id="board">
-        <thead><tr>
-          <th data-sort="rank">#</th>
-          <th data-sort="name">Protocol</th>
-          <th data-sort="category">Category</th>
-          <th data-sort="chains">Chains</th>
-          <th data-sort="tvl_usd">TVL</th>
-          <th data-sort="change_7d">7d</th>
-          <th data-sort="odds">Odds</th>
-          <th data-sort="fitted_value_usd">Fitted</th>
-          <th data-sort="implied_value_usd">Implied value · 90% interval</th>
-          <th data-sort="multiple">Multiple</th>
-          <th data-sort="farm_verdict">Farm verdict</th>
-          <th data-sort="farm_net_usd">Net</th>
-          <th data-sort="farm_per_hour_usd">$/h</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <p class="hint">Click a row for the full derivation, the farm breakdown and the ten-step plan. Multiple = implied value ÷ TVL. Rows show the value interval, not just the point estimate.</p>
-
-    <div id="distribution">
-      <div class="panel-head"><h2>Distribution — TVL vs implied value (log–log)</h2><span class="mono" id="scatter-count"></span></div>
-      <div class="scatter-wrap">
-        <canvas id="scatter" height="460" aria-label="Scatter plot of TVL against implied value"></canvas>
-        <div class="tooltip" id="scatter-tip" hidden></div>
-      </div>
-      <p class="legend"><span class="dot dot-watch"></span> Watchlist (the 40 protocols the snapshot names) &nbsp;·&nbsp; <span class="dot dot-early"></span> Early radar &nbsp;·&nbsp; click a point to open its detail. Axes are log scale; the fitted size curve runs through the cloud as a reference line.</p>
-    </div>
-  </section>
-
-  <section class="panel view" id="view-live-token" hidden>
-    <div class="panel-head"><h2>Live token — shown apart at the market's own value</h2><span class="mono" id="live-count"></span></div>
-    <p class="hint">These protocols already trade, so they are never mixed into the ranked board. Market cap is the market's number, not the model's.</p>
-    <div class="table-wrap">
-      <table id="live">
-        <thead><tr>
-          <th data-sort="mcap_usd">Market cap</th>
-          <th data-sort="name">Protocol</th>
-          <th data-sort="category">Category</th>
-          <th data-sort="tvl_usd">TVL</th>
-          <th data-sort="ratio">Mkt / TVL</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="panel view" id="view-model" hidden>
-    <div class="panel-head"><h2>The model — radar-7</h2><span class="mono">everything fitted at run time from this snapshot</span></div>
-    <p class="hint">Implied value = fitted × growth × maturity × odds. Growth and maturity are carried in the formula at exactly 1.0: the holdout table rejected them, so they change nothing. Odds is the only adjustment that survives, and only as a launch probability — the holdout table rejects odds as a value multiplier.</p>
-    <div class="model-grid" id="model-grid"></div>
-    <h3>Holdout evidence — median absolute log error predicting live market caps</h3>
-    <p class="hint">A candidate is kept only when it beats the size curve alone on <em>both</em> gates: leave-one-out and walk-forward (train on the older half by listing date, test on the newer half).</p>
-    <div class="table-wrap">
-      <table id="holdout">
-        <thead><tr><th>Candidate</th><th>Leave-one-out</th><th>Walk-forward</th><th>Verdict</th><th>Note</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <h3>Category calibration — 47 categories</h3>
-    <p class="hint" id="cat-summary"></p>
-    <div class="table-wrap">
-      <table id="cats">
-        <thead><tr><th>Category</th><th>Live comps</th><th>Median mkt/TVL</th><th>Q1</th><th>Q3</th><th>Multiple used</th><th>Source</th><th>Top 3 live comps (mkt/TVL)</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>
-</main>
-
-<footer class="foot">
-  <p>All figures come from the snapshot through <span class="mono">data.js</span>; the page makes no network request. Board rows are the flat rows of <span class="mono">data.js</span>; farm steps and the farm breakdown are recomputed in the page from the shared <span class="mono">farm.js</span> and the model constants, and the detail dialog checks the recompute against the board. Watchlist = the 40 protocols the snapshot itself names; the early radar is every other eligible pre-token protocol.</p>
-</footer>
-
-<div class="overlay" id="overlay" hidden>
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
-    <div class="dlg-head">
-      <div><h2 id="dlg-title">—</h2><p class="mono dlg-sub" id="dlg-sub"></p></div>
-      <button type="button" id="dlg-close" aria-label="Close detail">✕</button>
-    </div>
-    <div class="dlg-body" id="dlg-body"></div>
-  </div>
-</div>
-
+<a class="skip" href="#board">Skip to the board</a>
+<main id="app" aria-busy="true"></main>
+<script src="../data.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
